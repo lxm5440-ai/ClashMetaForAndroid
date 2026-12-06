@@ -389,4 +389,8 @@
     <string name="orion_forever">No expiry</string>
     <string name="orion_add_profile">Add a profile first</string>
     <string name="orion_day_unit">%1$d d</string>
+    <string name="orion_title">Clash Meta</string>
+    <string name="orion_refresh_started">Updating subscription…</string>
+    <string name="orion_refresh_ok">Subscription updated</string>
+    <string name="orion_refresh_fail">Update failed, check network</string>
 </resources>
