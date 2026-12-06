@@ -144,6 +144,16 @@ subprojects {
         }
 
         signingConfigs {
+            val debugKeystore = rootProject.file("debug.keystore")
+            if (debugKeystore.exists()) {
+                getByName("debug") {
+                    storeFile = debugKeystore
+                    storePassword = "android"
+                    keyAlias = "androiddebugkey"
+                    keyPassword = "android"
+                }
+            }
+
             val keystore = rootProject.file("signing.properties")
             if (keystore.exists()) {
                 create("release") {
