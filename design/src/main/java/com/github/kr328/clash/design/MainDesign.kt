@@ -4,12 +4,16 @@ import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.content.Context
 import android.content.res.ColorStateList
+import android.text.InputType
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import android.widget.EditText
+import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import com.github.kr328.clash.core.model.TunnelState
@@ -30,6 +34,8 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.max
 
+class AirportInput(val url: String, val email: String, val password: String?)
+
 class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     enum class Request {
         ToggleStatus,
@@ -44,6 +50,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         SwitchMode,
         PrevProfile,
         NextProfile,
+        EditLink,
     }
 
     private val binding = DesignMainBinding
@@ -287,6 +294,105 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                     card.animate().translationX(0f).alpha(1f).setDuration(160).start()
                 }
                 .start()
+        }
+    }
+
+    suspend fun showLinkMenu(): Int? {
+        return withContext(Dispatchers.Main) {
+            val items = arrayOf(
+                context.getString(R.string.orion_menu_auto),
+                context.getString(R.string.orion_menu_account),
+                context.getString(R.string.orion_menu_manual)
+            )
+
+            suspendCancellableCoroutine<Int?> { cont ->
+                val dialog = MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.orion_edit_link)
+                    .setItems(items) { d, which ->
+                        if (cont.isActive) cont.resume(which)
+                        d.dismiss()
+                    }
+                    .setOnCancelListener {
+                        if (cont.isActive) cont.resume(null)
+                    }
+                    .show()
+
+                cont.invokeOnCancellation { dialog.dismiss() }
+            }
+        }
+    }
+
+    suspend fun showAirportDialog(url: String, email: String, hasPassword: Boolean): AirportInput? {
+        return withContext(Dispatchers.Main) {
+            val pad = (20 * context.resources.displayMetrics.density).toInt()
+            val box = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad, pad / 2, pad, 0)
+            }
+
+            fun field(hintRes: Int, text: String, type: Int): EditText {
+                val edit = EditText(context)
+
+                edit.setHint(hintRes)
+                edit.setText(text)
+                edit.inputType = type
+                edit.setSingleLine(true)
+
+                box.addView(
+                    edit,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+
+                return edit
+            }
+
+            val fUrl = field(
+                R.string.orion_airport_url,
+                url,
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            )
+            val fEmail = field(
+                R.string.orion_airport_email,
+                email,
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            )
+            val fPwd = field(
+                if (hasPassword) R.string.orion_airport_pwd_keep else R.string.orion_airport_pwd,
+                "",
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            )
+
+            suspendCancellableCoroutine<AirportInput?> { cont ->
+                val dialog = MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.orion_airport_title)
+                    .setMessage(R.string.orion_airport_note)
+                    .setView(box)
+                    .setPositiveButton(R.string.ok) { _, _ ->
+                        val pwd = fPwd.text.toString()
+
+                        if (cont.isActive) {
+                            cont.resume(
+                                AirportInput(
+                                    fUrl.text.toString().trim(),
+                                    fEmail.text.toString().trim(),
+                                    if (pwd.isEmpty()) null else pwd
+                                )
+                            )
+                        }
+                    }
+                    .setNegativeButton(R.string.cancel) { _, _ ->
+                        if (cont.isActive) cont.resume(null)
+                    }
+                    .setOnCancelListener {
+                        if (cont.isActive) cont.resume(null)
+                    }
+                    .show()
+
+                cont.invokeOnCancellation { dialog.dismiss() }
+            }
         }
     }
 
