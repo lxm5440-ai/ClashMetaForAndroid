@@ -58,8 +58,12 @@ class MainActivity : BaseActivity<MainDesign>() {
                             else
                                 design.startClash()
                         }
-                        MainDesign.Request.OpenProxy ->
-                            startActivity(ProxyActivity::class.intent)
+                        MainDesign.Request.OpenProxy -> {
+                            if (clashRunning)
+                                startActivity(ProxyActivity::class.intent)
+                            else
+                                design.showToast(DesignR.string.tap_to_start, ToastDuration.Short)
+                        }
                         MainDesign.Request.OpenProfiles ->
                             startActivity(ProfilesActivity::class.intent)
                         MainDesign.Request.OpenProviders ->
@@ -102,7 +106,15 @@ class MainActivity : BaseActivity<MainDesign>() {
         setHasProviders(providers.isNotEmpty())
 
         withProfile {
-            setProfileName(queryActive()?.name)
+            val active = queryActive()
+            setProfileName(active?.name)
+            setSubscription(
+                active != null,
+                active?.total ?: 0L,
+                active?.upload ?: 0L,
+                active?.download ?: 0L,
+                active?.expire ?: 0L
+            )
         }
     }
 
