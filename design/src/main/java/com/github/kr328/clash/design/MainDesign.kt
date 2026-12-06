@@ -14,6 +14,7 @@ import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import com.github.kr328.clash.core.model.TunnelState
@@ -447,6 +448,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     init {
         binding.self = this
 
+        binding.menuMore.setOnClickListener { showMoreMenu(it) }
+
         binding.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
 
@@ -496,6 +499,26 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
         binding.colorClashStarted = context.resolveThemedColor(com.google.android.material.R.attr.colorPrimary)
         binding.colorClashStopped = context.resolveThemedColor(R.attr.colorClashStopped)
+    }
+
+    private fun showMoreMenu(anchor: View) {
+        PopupMenu(context, anchor).apply {
+            menuInflater.inflate(R.menu.menu_main_more, menu)
+            menu.findItem(R.id.action_providers)?.isVisible =
+                binding.clashRunning && binding.hasProviders
+            setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    R.id.action_providers -> request(Request.OpenProviders)
+                    R.id.action_logs -> request(Request.OpenLogs)
+                    R.id.action_settings -> request(Request.OpenSettings)
+                    R.id.action_help -> request(Request.OpenHelp)
+                    R.id.action_about -> request(Request.OpenAbout)
+                    else -> return@setOnMenuItemClickListener false
+                }
+                true
+            }
+            show()
+        }
     }
 
     fun request(request: Request) {
