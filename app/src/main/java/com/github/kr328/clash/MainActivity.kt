@@ -30,6 +30,7 @@ import com.github.kr328.clash.util.withProfile
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.bridge.*
 import com.github.kr328.clash.core.model.ProxySort
+import com.github.kr328.clash.core.util.trafficTotalBytes
 import com.github.kr328.clash.service.model.Profile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -322,16 +323,17 @@ class MainActivity : BaseActivity<MainDesign>() {
     private suspend fun MainDesign.fetchTraffic() {
         withClash {
             val total = queryTrafficTotal()
+            val totalBytes = total.trafficTotalBytes()
             val now = SystemClock.elapsedRealtime()
             var speed = ""
 
             if (lastTotal >= 0 && now > lastTime) {
-                val bps = ((total - lastTotal) * 1000 / (now - lastTime)).coerceAtLeast(0L)
+                val bps = ((totalBytes - lastTotal) * 1000 / (now - lastTime)).coerceAtLeast(0L)
 
                 speed = "\u2195 " + formatSpeed(bps) + " \u00b7 "
             }
 
-            lastTotal = total
+            lastTotal = totalBytes
             lastTime = now
 
             setForwarded(total, speed)

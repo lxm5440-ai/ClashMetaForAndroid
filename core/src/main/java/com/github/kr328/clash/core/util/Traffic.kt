@@ -17,6 +17,10 @@ fun Traffic.trafficTotal(): String {
     return trafficString(upload + download)
 }
 
+fun Traffic.trafficTotalBytes(): Long {
+    return scaleTraffic(this ushr 32) + scaleTraffic(this and 0xFFFFFFFF)
+}
+
 private fun trafficString(scaled: Long): String {
     return when {
         scaled > 1024 * 1024 * 1024 * 100L -> {
