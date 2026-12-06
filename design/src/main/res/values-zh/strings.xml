@@ -282,4 +282,20 @@
     <string name="shortcut_start_long">启动 Clash 服务</string>
     <string name="shortcut_stop_short">停止 Clash</string>
     <string name="shortcut_stop_long">停止 Clash 服务</string>
+    <string name="orion_current_plan">当前套餐</string>
+    <string name="orion_proxy_hint">选择节点 / 策略组</string>
+    <string name="orion_sub_ok">订阅正常</string>
+    <string name="orion_sub_none">未选择配置</string>
+    <string name="orion_sub_expired">已过期</string>
+    <string name="orion_sub_exhausted">流量用尽</string>
+    <string name="orion_remaining">剩余</string>
+    <string name="orion_used_fmt">已用 %1$s / %2$s</string>
+    <string name="orion_used_only_fmt">已用 %1$s</string>
+    <string name="orion_label_used">已用流量</string>
+    <string name="orion_label_days">剩余天数</string>
+    <string name="orion_label_expire">到期时间</string>
+    <string name="orion_unlimited">不限量</string>
+    <string name="orion_forever">长期有效</string>
+    <string name="orion_add_profile">请先添加订阅配置</string>
+    <string name="orion_day_unit">%1$d 天</string>
 </resources>
