@@ -3,6 +3,7 @@ package com.github.kr328.clash.design
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.content.res.ColorStateList
 import android.text.InputType
 import android.view.GestureDetector
@@ -34,6 +35,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
+import java.io.File
 
 class AirportInput(val url: String, val email: String, val password: String?)
 
@@ -47,6 +49,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         OpenSettings,
         OpenHelp,
         OpenAbout,
+        ChangeBackground,
+        RestoreBackground,
         RefreshProfile,
         SwitchMode,
         PrevProfile,
@@ -501,6 +505,36 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         binding.colorClashStopped = context.resolveThemedColor(R.attr.colorClashStopped)
     }
 
+    suspend fun setBackgroundImage(file: File?) {
+        val bitmap = withContext(Dispatchers.IO) {
+            if (file == null || !file.exists()) return@withContext null
+
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+
+            var sampleSize = 1
+            val maxSide = max(bounds.outWidth, bounds.outHeight)
+            while (maxSide / sampleSize > 1080) sampleSize *= 2
+
+            BitmapFactory.decodeFile(
+                file.absolutePath,
+                BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            )
+        }
+
+        withContext(Dispatchers.Main) {
+            if (bitmap != null) {
+                binding.backgroundImage.setImageBitmap(bitmap)
+                binding.backgroundImage.visibility = View.VISIBLE
+                binding.backgroundScrim.visibility = View.VISIBLE
+            } else {
+                binding.backgroundImage.setImageBitmap(null)
+                binding.backgroundImage.visibility = View.GONE
+                binding.backgroundScrim.visibility = View.GONE
+            }
+        }
+    }
+
     private fun showMoreMenu(anchor: View) {
         PopupMenu(context, anchor).apply {
             menuInflater.inflate(R.menu.menu_main_more, menu)
@@ -513,6 +547,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                     R.id.action_settings -> request(Request.OpenSettings)
                     R.id.action_help -> request(Request.OpenHelp)
                     R.id.action_about -> request(Request.OpenAbout)
+                    R.id.action_change_background -> request(Request.ChangeBackground)
+                    R.id.action_restore_background -> request(Request.RestoreBackground)
                     else -> return@setOnMenuItemClickListener false
                 }
                 true

@@ -203,6 +203,10 @@
     <string name="reset_override_settings_message">所有的覆写设置将会被擦除</string>
     <string name="key">键</string>
     <string name="more">更多</string>
+    <string name="change_background">更换背景</string>
+    <string name="restore_background">恢复默认背景</string>
+    <string name="background_changed">背景已更换</string>
+    <string name="background_restored">已恢复默认背景</string>
     <string name="save">保存</string>
     <string name="delay_test">延迟测试</string>
     <string name="format_provider_type">%1$s(%2$s)</string>

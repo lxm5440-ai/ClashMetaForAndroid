@@ -290,6 +290,10 @@
 
     <string name="use_built_in">Use Built-in</string>
     <string name="more">More</string>
+    <string name="change_background">Change Background</string>
+    <string name="restore_background">Restore Default Background</string>
+    <string name="background_changed">Background changed</string>
+    <string name="background_restored">Default background restored</string>
     <string name="save">Save</string>
     <string name="delay_test">Delay Test</string>
 

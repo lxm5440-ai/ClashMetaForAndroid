@@ -39,6 +39,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
 import com.github.kr328.clash.design.R as DesignR
 
@@ -50,12 +52,15 @@ class MainActivity : BaseActivity<MainDesign>() {
     private val airportStore by lazy { AirportStore(this) }
     private var lastTime = 0L
 
+    private fun backgroundFile(): File = File(filesDir, "main_background")
+
     override suspend fun main() {
         val design = MainDesign(this)
 
         setContentDesign(design)
 
         design.fetch()
+        design.setBackgroundImage(backgroundFile().takeIf { it.exists() })
 
         this@MainActivity.launch {
             design.silentAutoUpdate()
@@ -189,6 +194,31 @@ class MainActivity : BaseActivity<MainDesign>() {
                             startActivity(HelpActivity::class.intent)
                         MainDesign.Request.OpenAbout ->
                             design.showAbout(queryAppVersionName())
+                        MainDesign.Request.ChangeBackground -> {
+                            val uri = startActivityForResult(
+                                ActivityResultContracts.GetContent(),
+                                "image/*"
+                            )
+
+                            if (uri != null) {
+                                withContext(Dispatchers.IO) {
+                                    contentResolver.openInputStream(uri)?.use { input ->
+                                        FileOutputStream(backgroundFile()).use { output ->
+                                            input.copyTo(output)
+                                        }
+                                    }
+                                }
+
+                                design.setBackgroundImage(backgroundFile())
+                                design.showToast(DesignR.string.background_changed, ToastDuration.Short)
+                            }
+                        }
+                        MainDesign.Request.RestoreBackground -> {
+                            backgroundFile().delete()
+
+                            design.setBackgroundImage(null)
+                            design.showToast(DesignR.string.background_restored, ToastDuration.Short)
+                        }
                         MainDesign.Request.RefreshProfile -> {
                             if (!refreshing) {
                                 val active = withProfile { queryActive() }
