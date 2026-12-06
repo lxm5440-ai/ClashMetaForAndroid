@@ -399,4 +399,22 @@
     <string name="orion_testing">Testing…</string>
     <string name="orion_open_full">Full page</string>
     <string name="orion_no_nodes">No selectable groups</string>
+    <string name="orion_edit_link">Change subscription link</string>
+    <string name="orion_paste_clipboard">Paste clipboard</string>
+    <string name="orion_link_hint">Subscription link (http/https)</string>
+    <string name="orion_link_only_url">Only URL subscriptions can change the link</string>
+    <string name="orion_link_changed">Subscription link changed</string>
+    <string name="orion_menu_auto">Login and update subscription</string>
+    <string name="orion_menu_account">Airport site and account</string>
+    <string name="orion_menu_manual">Paste link manually</string>
+    <string name="orion_airport_title">Airport account</string>
+    <string name="orion_airport_note">Stored only on this phone. The password is encrypted with the system keystore.</string>
+    <string name="orion_airport_url">Airport website, e.g. https://example.com</string>
+    <string name="orion_airport_email">Login email</string>
+    <string name="orion_airport_pwd">Password</string>
+    <string name="orion_airport_pwd_keep">Password (leave empty to keep)</string>
+    <string name="orion_airport_need">Set up the airport website and account first</string>
+    <string name="orion_airport_saved">Airport account saved</string>
+    <string name="orion_login_start">Logging in…</string>
+    <string name="orion_link_updated">Subscription updated</string>
 </resources>
