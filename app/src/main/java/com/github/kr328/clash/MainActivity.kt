@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
+import android.os.SystemClock
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.app.ActivityCompat
@@ -16,11 +17,13 @@ import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.common.util.ticker
 import com.github.kr328.clash.design.MainDesign
+import com.github.kr328.clash.design.NodeSheet
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
 import com.github.kr328.clash.util.withClash
 import com.github.kr328.clash.util.withProfile
+import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.bridge.*
 import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.service.model.Profile
@@ -38,6 +41,8 @@ class MainActivity : BaseActivity<MainDesign>() {
     private var refreshing = false
     private var healthChecked = false
     private var tick = 0
+    private var lastTotal = -1L
+    private var lastTime = 0L
 
     override suspend fun main() {
         val design = MainDesign(this)
@@ -84,10 +89,61 @@ class MainActivity : BaseActivity<MainDesign>() {
                                 design.startClash()
                         }
                         MainDesign.Request.OpenProxy -> {
-                            if (clashRunning)
-                                startActivity(ProxyActivity::class.intent)
-                            else
+                            if (clashRunning) {
+                                NodeSheet(
+                                    this@MainActivity,
+                                    this@MainActivity,
+                                    loadNames = {
+                                        withClash {
+                                            queryProxyGroupNames(true).ifEmpty { queryProxyGroupNames(false) }
+                                        }
+                                    },
+                                    loadGroup = { name ->
+                                        withClash { queryProxyGroup(name, uiStore.proxySort) }
+                                    },
+                                    selectNode = { group, node ->
+                                        withClash { patchSelector(group, node) }
+                                    },
+                                    testGroup = { group ->
+                                        withClash { healthCheck(group) }
+                                    },
+                                    openFull = { startActivity(ProxyActivity::class.intent) },
+                                    onChanged = { design.fetchCurrentNode() },
+                                ).show()
+                            } else {
                                 design.showToast(DesignR.string.tap_to_start, ToastDuration.Short)
+                            }
+                        }
+                        MainDesign.Request.SwitchMode -> {
+                            if (clashRunning) {
+                                val picked = design.showModeDialog(design.lastMode)
+
+                                if (picked != null && picked != design.lastMode) {
+                                    withClash {
+                                        val o = queryOverride(Clash.OverrideSlot.Session)
+
+                                        o.mode = picked
+
+                                        patchOverride(Clash.OverrideSlot.Session, o)
+                                    }
+
+                                    design.setMode(picked)
+                                    design.fetchCurrentNode()
+                                }
+                            }
+                        }
+                        MainDesign.Request.PrevProfile, MainDesign.Request.NextProfile -> {
+                            val next = it == MainDesign.Request.NextProfile
+                            val all = withProfile { queryAll() }.filter { p -> p.imported }
+                            val idx = all.indexOfFirst { p -> p.active }
+
+                            if (all.size > 1 && idx >= 0) {
+                                val target = all[(idx + (if (next) 1 else all.size - 1)) % all.size]
+
+                                design.animateProfileSwitch(next)
+                                withProfile { setActive(target) }
+                                design.fetch()
+                            }
                         }
                         MainDesign.Request.OpenProfiles ->
                             startActivity(ProfilesActivity::class.intent)
@@ -166,6 +222,8 @@ class MainActivity : BaseActivity<MainDesign>() {
         withProfile {
             val active = queryActive()
             setProfileName(active?.name)
+            val imported = queryAll().filter { p -> p.imported }
+            setProfileIndex(imported.size, imported.indexOfFirst { p -> p.active })
             setSubscription(
                 active != null,
                 active?.total ?: 0L,
@@ -179,6 +237,7 @@ class MainActivity : BaseActivity<MainDesign>() {
     private suspend fun MainDesign.fetchCurrentNode() {
         if (!clashRunning) {
             healthChecked = false
+            lastTotal = -1L
             setCurrentNode(null)
             return
         }
@@ -236,7 +295,28 @@ class MainActivity : BaseActivity<MainDesign>() {
 
     private suspend fun MainDesign.fetchTraffic() {
         withClash {
-            setForwarded(queryTrafficTotal())
+            val total = queryTrafficTotal()
+            val now = SystemClock.elapsedRealtime()
+            var speed = ""
+
+            if (lastTotal >= 0 && now > lastTime) {
+                val bps = ((total - lastTotal) * 1000 / (now - lastTime)).coerceAtLeast(0L)
+
+                speed = "\u2195 " + formatSpeed(bps) + " \u00b7 "
+            }
+
+            lastTotal = total
+            lastTime = now
+
+            setForwarded(total, speed)
+        }
+    }
+
+    private fun formatSpeed(bytesPerSecond: Long): String {
+        return when {
+            bytesPerSecond >= 1_048_576L -> String.format("%.1f MB/s", bytesPerSecond / 1_048_576.0)
+            bytesPerSecond >= 1024L -> String.format("%.0f KB/s", bytesPerSecond / 1024.0)
+            else -> "$bytesPerSecond B/s"
         }
     }
 
