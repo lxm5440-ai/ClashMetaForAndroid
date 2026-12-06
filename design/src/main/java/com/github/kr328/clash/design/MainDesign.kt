@@ -5,10 +5,12 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
+import android.view.LayoutInflater
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.PopupMenu
-import com.github.kr328.clash.design.databinding.DesignMainBinding
 
 class MainDesign(
     context: Context,
@@ -31,11 +33,17 @@ class MainDesign(
         OpenAbout,
     }
 
-    private val binding = DesignMainBinding.inflate(layoutInflater)
-    override val root: View get() = binding.root
+    private val rootView: View = LayoutInflater.from(context).inflate(R.layout.design_main, null, false)
+    override val root: View
+        get() = rootView
+
+    private val bgImage: ImageView? = rootView.findViewById(R.id.bg_image)
+    private val bgScrim: View? = rootView.findViewById(R.id.bg_scrim)
+    private val menuMore: ImageButton? = rootView.findViewById(R.id.menu_more)
+    val contentContainer: FrameLayout? = rootView.findViewById(R.id.content_container)
 
     init {
-        binding.menuMore.setOnClickListener { anchor ->
+        menuMore?.setOnClickListener { anchor ->
             showMoreMenu(anchor)
         }
     }
@@ -77,19 +85,19 @@ class MainDesign(
     }
 
     fun applyBackground(uriString: String?, blurRadius: Float = 24f) {
-        val bgView: ImageView = binding.bgImage
+        val imageView = bgImage ?: return
         if (uriString.isNullOrBlank()) {
-            bgView.setImageDrawable(null)
+            imageView.setImageDrawable(null)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                bgView.setRenderEffect(null)
+                imageView.setRenderEffect(null)
             }
-            binding.bgScrim.alpha = 0.15f
+            bgScrim?.alpha = 0.15f
             return
         }
 
-        val uri = Uri.parse(uriString)
-        bgView.setImageURI(uri)
-        binding.bgScrim.alpha = 0.45f
+        val uri: Uri = Uri.parse(uriString)
+        imageView.setImageURI(uri)
+        bgScrim?.alpha = 0.45f
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val effect = RenderEffect.createBlurEffect(
@@ -97,7 +105,7 @@ class MainDesign(
                 blurRadius,
                 Shader.TileMode.CLAMP
             )
-            bgView.setRenderEffect(effect)
+            imageView.setRenderEffect(effect)
         }
     }
 }
