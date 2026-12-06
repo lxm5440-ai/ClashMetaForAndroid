@@ -56,6 +56,10 @@ class MainActivity : BaseActivity<MainDesign>() {
 
         design.fetch()
 
+        this@MainActivity.launch {
+            design.silentAutoUpdate()
+        }
+
         val ticker = ticker(TimeUnit.SECONDS.toMillis(1))
 
         while (isActive) {
@@ -151,10 +155,19 @@ class MainActivity : BaseActivity<MainDesign>() {
                             }
                         }
                         MainDesign.Request.EditLink -> {
-                            when (design.showLinkMenu()) {
+                            when (design.showLinkMenu(airportStore.autoDaily)) {
                                 0 -> design.autoUpdateFromAirport()
                                 1 -> design.setupAirportAccount()
                                 2 -> design.manualEditLink()
+                                3 -> {
+                                    airportStore.autoDaily = !airportStore.autoDaily
+
+                                    design.showToast(
+                                        if (airportStore.autoDaily) DesignR.string.orion_auto_enabled
+                                        else DesignR.string.orion_auto_disabled,
+                                        ToastDuration.Short
+                                    )
+                                }
                                 else -> Unit
                             }
                         }
@@ -392,6 +405,36 @@ class MainActivity : BaseActivity<MainDesign>() {
         return airportStore.hasPassword()
     }
 
+    private suspend fun MainDesign.silentAutoUpdate() {
+        if (!airportStore.autoDaily) return
+
+        val pwd = airportStore.readPassword() ?: return
+        val panel = airportStore.panelUrl
+        val email = airportStore.email
+
+        if (panel.isEmpty() || email.isEmpty()) return
+
+        val now = System.currentTimeMillis()
+
+        if (now - airportStore.lastAuto < 12L * 3600 * 1000) return
+
+        try {
+            val link = withContext(Dispatchers.IO) {
+                AirportClient.fetchSubscribeUrl(panel, email, pwd)
+            }
+
+            applySubscribeLink(link)
+
+            airportStore.lastAuto = now
+
+            fetch()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            showToast(DesignR.string.orion_auto_failed, ToastDuration.Long)
+        }
+    }
+
     private suspend fun MainDesign.autoUpdateFromAirport() {
         var saved: String? = airportStore.readPassword()
 
@@ -416,6 +459,8 @@ class MainActivity : BaseActivity<MainDesign>() {
             }
 
             applySubscribeLink(link)
+
+            airportStore.lastAuto = System.currentTimeMillis()
 
             showToast(DesignR.string.orion_link_updated, ToastDuration.Short)
         } catch (e: CancellationException) {

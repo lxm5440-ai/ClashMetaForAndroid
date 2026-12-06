@@ -31,6 +31,18 @@ class AirportStore(context: Context) {
             prefs.edit().putString("email", value).apply()
         }
 
+    var lastAuto: Long
+        get() = prefs.getLong("last_auto", 0L)
+        set(value) {
+            prefs.edit().putLong("last_auto", value).apply()
+        }
+
+    var autoDaily: Boolean
+        get() = prefs.getBoolean("auto_daily", true)
+        set(value) {
+            prefs.edit().putBoolean("auto_daily", value).apply()
+        }
+
     fun hasPassword(): Boolean = readPassword() != null
 
     fun savePassword(plain: String) {
