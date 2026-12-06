@@ -1,7 +1,11 @@
 package com.github.kr328.clash.design
 
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import android.content.Context
 import android.view.View
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import androidx.appcompat.app.AlertDialog
 import com.github.kr328.clash.core.model.TunnelState
 import com.github.kr328.clash.core.util.trafficTotal
@@ -27,6 +31,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         OpenSettings,
         OpenHelp,
         OpenAbout,
+        RefreshProfile,
     }
 
     private val binding = DesignMainBinding
@@ -41,9 +46,74 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
+    private var spinAnim: ObjectAnimator? = null
+    private var pulseAnim: ObjectAnimator? = null
+    private var refreshAnim: ObjectAnimator? = null
+
+    private fun updateAnim(running: Boolean) {
+        if (running) {
+            binding.ringGlow.visibility = View.VISIBLE
+            if (spinAnim == null) {
+                spinAnim = ObjectAnimator.ofFloat(binding.ringOuter, View.ROTATION, 0f, 360f).apply {
+                    duration = 18000
+                    repeatCount = ObjectAnimator.INFINITE
+                    interpolator = LinearInterpolator()
+                    start()
+                }
+            }
+            if (pulseAnim == null) {
+                pulseAnim = ObjectAnimator.ofPropertyValuesHolder(
+                    binding.ringGlow,
+                    PropertyValuesHolder.ofFloat(View.ALPHA, 0.35f, 1f),
+                    PropertyValuesHolder.ofFloat(View.SCALE_X, 0.92f, 1.08f),
+                    PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.92f, 1.08f)
+                ).apply {
+                    duration = 1800
+                    repeatCount = ObjectAnimator.INFINITE
+                    repeatMode = ObjectAnimator.REVERSE
+                    interpolator = AccelerateDecelerateInterpolator()
+                    start()
+                }
+            }
+        } else {
+            spinAnim?.cancel()
+            spinAnim = null
+            pulseAnim?.cancel()
+            pulseAnim = null
+            binding.ringOuter.rotation = 0f
+            binding.ringGlow.visibility = View.INVISIBLE
+        }
+    }
+
     suspend fun setClashRunning(running: Boolean) {
         withContext(Dispatchers.Main) {
             binding.clashRunning = running
+            updateAnim(running)
+        }
+    }
+
+    suspend fun setCurrentNode(text: String?) {
+        withContext(Dispatchers.Main) {
+            binding.currentNode = text
+        }
+    }
+
+    suspend fun setRefreshing(refreshing: Boolean) {
+        withContext(Dispatchers.Main) {
+            if (refreshing) {
+                if (refreshAnim == null) {
+                    refreshAnim = ObjectAnimator.ofFloat(binding.refreshIcon, View.ROTATION, 0f, 360f).apply {
+                        duration = 900
+                        repeatCount = ObjectAnimator.INFINITE
+                        interpolator = LinearInterpolator()
+                        start()
+                    }
+                }
+            } else {
+                refreshAnim?.cancel()
+                refreshAnim = null
+                binding.refreshIcon.rotation = 0f
+            }
         }
     }
 
@@ -164,6 +234,19 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     init {
         binding.self = this
+
+        binding.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+
+            override fun onViewDetachedFromWindow(v: View) {
+                spinAnim?.cancel()
+                pulseAnim?.cancel()
+                refreshAnim?.cancel()
+                spinAnim = null
+                pulseAnim = null
+                refreshAnim = null
+            }
+        })
 
         binding.colorClashStarted = context.resolveThemedColor(com.google.android.material.R.attr.colorPrimary)
         binding.colorClashStopped = context.resolveThemedColor(R.attr.colorClashStopped)
