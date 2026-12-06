@@ -12,6 +12,10 @@ import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.root
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.max
 
 class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     enum class Request {
@@ -63,6 +67,86 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     suspend fun setHasProviders(has: Boolean) {
         withContext(Dispatchers.Main) {
             binding.hasProviders = has
+        }
+    }
+
+    suspend fun setSubscription(hasProfile: Boolean, total: Long, upload: Long, download: Long, expire: Long) {
+        withContext(Dispatchers.Main) {
+            val c = context
+            val used = upload + download
+            val none = "--"
+
+            if (!hasProfile) {
+                binding.subNormal = false
+                binding.subStatus = c.getString(R.string.orion_sub_none)
+                binding.quotaRemaining = none
+                binding.quotaUnit = ""
+                binding.quotaUsedText = c.getString(R.string.orion_add_profile)
+                binding.quotaPercent = 0
+                binding.quotaUsed = none
+                binding.daysLeft = none
+                binding.expireText = none
+                return@withContext
+            }
+
+            var normal = true
+            var status = c.getString(R.string.orion_sub_ok)
+            val usedFmt = fmtBytes(used)
+            binding.quotaUsed = usedFmt.first + " " + usedFmt.second
+
+            if (total > 0) {
+                val remain = max(total - used, 0L)
+                val r = fmtBytes(remain)
+                val t = fmtBytes(total)
+                binding.quotaRemaining = r.first
+                binding.quotaUnit = r.second + " " + c.getString(R.string.orion_remaining)
+                binding.quotaUsedText = c.getString(
+                    R.string.orion_used_fmt,
+                    usedFmt.first + " " + usedFmt.second,
+                    t.first + " " + t.second
+                )
+                binding.quotaPercent = (remain * 100 / total).toInt()
+                if (remain == 0L) {
+                    normal = false
+                    status = c.getString(R.string.orion_sub_exhausted)
+                }
+            } else {
+                binding.quotaRemaining = "\u221e"
+                binding.quotaUnit = c.getString(R.string.orion_unlimited)
+                binding.quotaUsedText = c.getString(
+                    R.string.orion_used_only_fmt,
+                    usedFmt.first + " " + usedFmt.second
+                )
+                binding.quotaPercent = 100
+            }
+
+            if (expire > 0) {
+                val ms = if (expire > 100_000_000_000L) expire else expire * 1000
+                val days = (ms - System.currentTimeMillis()) / 86_400_000L
+                binding.expireText = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(ms))
+                if (days < 0) {
+                    normal = false
+                    status = c.getString(R.string.orion_sub_expired)
+                    binding.daysLeft = "0"
+                } else {
+                    binding.daysLeft = c.getString(R.string.orion_day_unit, days.toInt())
+                }
+            } else {
+                binding.expireText = c.getString(R.string.orion_forever)
+                binding.daysLeft = "\u221e"
+            }
+
+            binding.subNormal = normal
+            binding.subStatus = status
+        }
+    }
+
+    private fun fmtBytes(b: Long): Pair<String, String> {
+        val gb = b / 1073741824.0
+        return when {
+            gb >= 100 -> Pair(String.format(Locale.US, "%.0f", gb), "GB")
+            gb >= 1 -> Pair(String.format(Locale.US, "%.1f", gb), "GB")
+            else -> Pair(String.format(Locale.US, "%.1f", b / 1048576.0), "MB")
         }
     }
 
