@@ -22,7 +22,12 @@ import com.github.kr328.clash.util.stopClashService
 import com.github.kr328.clash.util.withClash
 import com.github.kr328.clash.util.withProfile
 import com.github.kr328.clash.core.bridge.*
+import com.github.kr328.clash.core.model.ProxySort
+import com.github.kr328.clash.service.model.Profile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -30,6 +35,10 @@ import java.util.concurrent.TimeUnit
 import com.github.kr328.clash.design.R as DesignR
 
 class MainActivity : BaseActivity<MainDesign>() {
+    private var refreshing = false
+    private var healthChecked = false
+    private var tick = 0
+
     override suspend fun main() {
         val design = MainDesign(this)
 
@@ -47,6 +56,22 @@ class MainActivity : BaseActivity<MainDesign>() {
                         Event.ServiceRecreated,
                         Event.ClashStop, Event.ClashStart,
                         Event.ProfileLoaded, Event.ProfileChanged -> design.fetch()
+                        Event.ProfileUpdateCompleted -> {
+                            design.fetch()
+
+                            if (refreshing) {
+                                refreshing = false
+                                design.setRefreshing(false)
+                                design.showToast(DesignR.string.orion_refresh_ok, ToastDuration.Short)
+                            }
+                        }
+                        Event.ProfileUpdateFailed -> {
+                            if (refreshing) {
+                                refreshing = false
+                                design.setRefreshing(false)
+                                design.showToast(DesignR.string.orion_refresh_fail, ToastDuration.Short)
+                            }
+                        }
                         else -> Unit
                     }
                 }
@@ -81,11 +106,42 @@ class MainActivity : BaseActivity<MainDesign>() {
                             startActivity(HelpActivity::class.intent)
                         MainDesign.Request.OpenAbout ->
                             design.showAbout(queryAppVersionName())
+                        MainDesign.Request.RefreshProfile -> {
+                            if (!refreshing) {
+                                val active = withProfile { queryActive() }
+
+                                if (active == null || !active.imported || active.type == Profile.Type.File) {
+                                    design.showToast(DesignR.string.orion_add_profile, ToastDuration.Short)
+                                } else {
+                                    refreshing = true
+                                    design.setRefreshing(true)
+                                    design.showToast(DesignR.string.orion_refresh_started, ToastDuration.Short)
+
+                                    withProfile { update(active.uuid) }
+
+                                    launch {
+                                        delay(20000)
+
+                                        if (refreshing) {
+                                            refreshing = false
+                                            design.setRefreshing(false)
+                                        }
+
+                                        design.fetch()
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 if (clashRunning) {
                     ticker.onReceive {
                         design.fetchTraffic()
+
+                        tick++
+                        if (tick % 5 == 0) {
+                            design.fetchCurrentNode()
+                        }
                     }
                 }
             }
@@ -105,6 +161,8 @@ class MainActivity : BaseActivity<MainDesign>() {
         setMode(state.mode)
         setHasProviders(providers.isNotEmpty())
 
+        fetchCurrentNode()
+
         withProfile {
             val active = queryActive()
             setProfileName(active?.name)
@@ -115,6 +173,64 @@ class MainActivity : BaseActivity<MainDesign>() {
                 active?.download ?: 0L,
                 active?.expire ?: 0L
             )
+        }
+    }
+
+    private suspend fun MainDesign.fetchCurrentNode() {
+        if (!clashRunning) {
+            healthChecked = false
+            setCurrentNode(null)
+            return
+        }
+
+        try {
+            val result = withClash {
+                val names = queryProxyGroupNames(false)
+                var groupName = names.firstOrNull() ?: return@withClash Pair("", null as String?)
+                var title = ""
+                var delayMs = 0
+                var rootGroup = groupName
+
+                for (i in 0 until 5) {
+                    val group = queryProxyGroup(groupName, ProxySort.Default)
+                    val picked = group.proxies.firstOrNull { it.name == group.now }
+
+                    if (i == 0) rootGroup = groupName
+                    title = picked?.title ?: group.now
+                    delayMs = picked?.delay ?: 0
+
+                    if (picked != null && picked.isGroup && names.contains(picked.name)) {
+                        groupName = picked.name
+                    } else {
+                        break
+                    }
+                }
+
+                val text = if (title.isEmpty()) null
+                else if (delayMs > 0) "$title · ${delayMs}ms"
+                else title
+
+                Pair(rootGroup, text)
+            }
+
+            setCurrentNode(result.second)
+
+            if (!healthChecked && result.first.isNotEmpty()) {
+                healthChecked = true
+
+                this@MainActivity.launch {
+                    try {
+                        withClash { healthCheck(result.first) }
+                        fetchCurrentNode()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
         }
     }
 
