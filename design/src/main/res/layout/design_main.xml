@@ -297,6 +297,17 @@
                             android:padding="8dp"
                             android:src="@drawable/ic_baseline_sync"
                             app:tint="@color/orion_primary" />
+
+                        <ImageView
+                            android:id="@+id/editLinkIcon"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@null"
+                            android:onClick="@{() -> self.request(Request.EditLink)}"
+                            android:padding="9dp"
+                            android:src="@drawable/ic_baseline_edit"
+                            app:tint="@color/orion_primary" />
                     </LinearLayout>
 
                     <LinearLayout
