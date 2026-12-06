@@ -1,29 +1,44 @@
 package com.github.kr328.clash.design
 
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import android.content.Context
-import android.graphics.RenderEffect
-import android.graphics.Shader
-import android.net.Uri
-import android.os.Build
-import android.view.LayoutInflater
+import android.content.res.ColorStateList
+import android.text.InputType
+import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
-import android.widget.FrameLayout
-import android.widget.ImageButton
-import android.widget.ImageView
-import android.widget.PopupMenu
+import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.LinearInterpolator
+import android.widget.EditText
+import android.widget.LinearLayout
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import com.github.kr328.clash.core.model.TunnelState
+import com.github.kr328.clash.core.util.trafficTotal
+import com.github.kr328.clash.design.databinding.DesignAboutBinding
+import com.github.kr328.clash.design.databinding.DesignMainBinding
+import com.github.kr328.clash.design.util.layoutInflater
+import com.github.kr328.clash.design.util.resolveThemedColor
+import com.github.kr328.clash.design.util.root
+import kotlinx.coroutines.Dispatchers
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.math.abs
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.max
 
-class MainDesign(
-    context: Context,
-    private val onOpenLogs: () -> Unit,
-    private val onOpenSettings: () -> Unit,
-    private val onOpenHelp: () -> Unit,
-    private val onOpenAbout: () -> Unit,
-    private val onRequestPickBackground: () -> Unit,
-    private val onResetBackground: () -> Unit,
-) : Design<MainDesign.Request>(context) {
+class AirportInput(val url: String, val email: String, val password: String?)
 
+class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     enum class Request {
-        ToggleStart,
+        ToggleStatus,
         OpenProxy,
         OpenProfiles,
         OpenProviders,
@@ -31,81 +46,463 @@ class MainDesign(
         OpenSettings,
         OpenHelp,
         OpenAbout,
+        RefreshProfile,
+        SwitchMode,
+        PrevProfile,
+        NextProfile,
+        EditLink,
     }
 
-    private val rootView: View = LayoutInflater.from(context).inflate(R.layout.design_main, null, false)
+    private val binding = DesignMainBinding
+        .inflate(context.layoutInflater, context.root, false)
+
     override val root: View
-        get() = rootView
+        get() = binding.root
 
-    private val bgImage: ImageView? = rootView.findViewById(R.id.bg_image)
-    private val bgScrim: View? = rootView.findViewById(R.id.bg_scrim)
-    private val menuMore: ImageButton? = rootView.findViewById(R.id.menu_more)
-    val contentContainer: FrameLayout? = rootView.findViewById(R.id.content_container)
-
-    init {
-        menuMore?.setOnClickListener { anchor ->
-            showMoreMenu(anchor)
+    suspend fun setProfileName(name: String?) {
+        withContext(Dispatchers.Main) {
+            binding.profileName = name
         }
     }
 
-    private fun showMoreMenu(anchor: View) {
-        PopupMenu(context, anchor).apply {
-            menuInflater.inflate(R.menu.menu_main_more, menu)
-            setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    R.id.action_logs -> {
-                        onOpenLogs()
-                        true
-                    }
-                    R.id.action_settings -> {
-                        onOpenSettings()
-                        true
-                    }
-                    R.id.action_help -> {
-                        onOpenHelp()
-                        true
-                    }
-                    R.id.action_about -> {
-                        onOpenAbout()
-                        true
-                    }
-                    R.id.action_pick_bg -> {
-                        onRequestPickBackground()
-                        true
-                    }
-                    R.id.action_reset_bg -> {
-                        onResetBackground()
-                        true
-                    }
-                    else -> false
+    private var spinAnim: ObjectAnimator? = null
+    private var pulseAnim: ObjectAnimator? = null
+    private var refreshAnim: ObjectAnimator? = null
+
+    private fun updateAnim(running: Boolean) {
+        if (running) {
+            binding.ringGlow.visibility = View.VISIBLE
+            if (spinAnim == null) {
+                spinAnim = ObjectAnimator.ofFloat(binding.ringOuter, View.ROTATION, 0f, 360f).apply {
+                    duration = 18000
+                    repeatCount = ObjectAnimator.INFINITE
+                    interpolator = LinearInterpolator()
+                    start()
                 }
             }
-            show()
+            if (pulseAnim == null) {
+                pulseAnim = ObjectAnimator.ofPropertyValuesHolder(
+                    binding.ringGlow,
+                    PropertyValuesHolder.ofFloat(View.ALPHA, 0.35f, 1f),
+                    PropertyValuesHolder.ofFloat(View.SCALE_X, 0.92f, 1.08f),
+                    PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.92f, 1.08f)
+                ).apply {
+                    duration = 1800
+                    repeatCount = ObjectAnimator.INFINITE
+                    repeatMode = ObjectAnimator.REVERSE
+                    interpolator = AccelerateDecelerateInterpolator()
+                    start()
+                }
+            }
+        } else {
+            spinAnim?.cancel()
+            spinAnim = null
+            pulseAnim?.cancel()
+            pulseAnim = null
+            binding.ringOuter.rotation = 0f
+            binding.ringGlow.visibility = View.INVISIBLE
         }
     }
 
-    fun applyBackground(uriString: String?, blurRadius: Float = 24f) {
-        val imageView = bgImage ?: return
-        if (uriString.isNullOrBlank()) {
-            imageView.setImageDrawable(null)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                imageView.setRenderEffect(null)
+    suspend fun setClashRunning(running: Boolean) {
+        withContext(Dispatchers.Main) {
+            binding.clashRunning = running
+            updateAnim(running)
+        }
+    }
+
+    suspend fun setCurrentNode(text: String?) {
+        withContext(Dispatchers.Main) {
+            binding.currentNode = text
+        }
+    }
+
+    suspend fun setRefreshing(refreshing: Boolean) {
+        withContext(Dispatchers.Main) {
+            if (refreshing) {
+                if (refreshAnim == null) {
+                    refreshAnim = ObjectAnimator.ofFloat(binding.refreshIcon, View.ROTATION, 0f, 360f).apply {
+                        duration = 900
+                        repeatCount = ObjectAnimator.INFINITE
+                        interpolator = LinearInterpolator()
+                        start()
+                    }
+                }
+            } else {
+                refreshAnim?.cancel()
+                refreshAnim = null
+                binding.refreshIcon.rotation = 0f
             }
-            bgScrim?.alpha = 0.15f
-            return
         }
+    }
 
-        val uri: Uri = Uri.parse(uriString)
-        imageView.setImageURI(uri)
-        bgScrim?.alpha = 0.45f
+    suspend fun setForwarded(value: Long, speedText: String = "") {
+        withContext(Dispatchers.Main) {
+            binding.forwarded = value.trafficTotal()
+            binding.speed = speedText
+        }
+    }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val effect = RenderEffect.createBlurEffect(
-                blurRadius,
-                blurRadius,
-                Shader.TileMode.CLAMP
+    var lastMode: TunnelState.Mode = TunnelState.Mode.Rule
+        private set
+
+    suspend fun setMode(mode: TunnelState.Mode) {
+        withContext(Dispatchers.Main) {
+            lastMode = mode
+            binding.mode = when (mode) {
+                TunnelState.Mode.Direct -> context.getString(R.string.direct_mode)
+                TunnelState.Mode.Global -> context.getString(R.string.global_mode)
+                TunnelState.Mode.Rule -> context.getString(R.string.rule_mode)
+                else -> context.getString(R.string.rule_mode)
+            }
+        }
+    }
+
+    suspend fun setHasProviders(has: Boolean) {
+        withContext(Dispatchers.Main) {
+            binding.hasProviders = has
+        }
+    }
+
+    suspend fun setSubscription(hasProfile: Boolean, total: Long, upload: Long, download: Long, expire: Long) {
+        withContext(Dispatchers.Main) {
+            val c = context
+            val used = upload + download
+            val none = "--"
+            var quotaLevel = 0
+            var daysLevel = 0
+
+            if (!hasProfile) {
+                binding.subNormal = false
+                binding.subStatus = c.getString(R.string.orion_sub_none)
+                binding.quotaRemaining = none
+                binding.quotaUnit = ""
+                binding.quotaUsedText = c.getString(R.string.orion_add_profile)
+                binding.quotaPercent = 0
+                binding.quotaUsed = none
+                binding.daysLeft = none
+                binding.expireText = none
+                applyLevel(0, 0)
+                return@withContext
+            }
+
+            var normal = true
+            var status = c.getString(R.string.orion_sub_ok)
+            val usedFmt = fmtBytes(used)
+            binding.quotaUsed = usedFmt.first + " " + usedFmt.second
+
+            if (total > 0) {
+                val remain = max(total - used, 0L)
+                val r = fmtBytes(remain)
+                val t = fmtBytes(total)
+                val pct = (remain * 100 / total).toInt()
+                binding.quotaRemaining = r.first
+                binding.quotaUnit = r.second + " " + c.getString(R.string.orion_remaining)
+                binding.quotaUsedText = c.getString(
+                    R.string.orion_used_fmt,
+                    usedFmt.first + " " + usedFmt.second,
+                    t.first + " " + t.second
+                )
+                binding.quotaPercent = pct
+                quotaLevel = when {
+                    remain == 0L || pct < 10 -> 2
+                    pct < 20 -> 1
+                    else -> 0
+                }
+                if (remain == 0L) {
+                    normal = false
+                    status = c.getString(R.string.orion_sub_exhausted)
+                }
+            } else {
+                binding.quotaRemaining = "\u221e"
+                binding.quotaUnit = c.getString(R.string.orion_unlimited)
+                binding.quotaUsedText = c.getString(
+                    R.string.orion_used_only_fmt,
+                    usedFmt.first + " " + usedFmt.second
+                )
+                binding.quotaPercent = 100
+            }
+
+            if (expire > 0) {
+                val ms = if (expire > 100_000_000_000L) expire else expire * 1000
+                val days = (ms - System.currentTimeMillis()) / 86_400_000L
+                binding.expireText = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(ms))
+                daysLevel = when {
+                    days < 3 -> 2
+                    days < 7 -> 1
+                    else -> 0
+                }
+                if (days < 0) {
+                    normal = false
+                    status = c.getString(R.string.orion_sub_expired)
+                    binding.daysLeft = "0"
+                } else {
+                    binding.daysLeft = c.getString(R.string.orion_day_unit, days.toInt())
+                }
+            } else {
+                binding.expireText = c.getString(R.string.orion_forever)
+                binding.daysLeft = "\u221e"
+            }
+
+            binding.subNormal = normal
+            binding.subStatus = status
+            applyLevel(quotaLevel, daysLevel)
+        }
+    }
+
+    private fun levelColor(level: Int): Int? {
+        return when (level) {
+            2 -> ContextCompat.getColor(context, R.color.orion_warn_text)
+            1 -> ContextCompat.getColor(context, R.color.orion_orange)
+            else -> null
+        }
+    }
+
+    private fun applyLevel(quotaLevel: Int, daysLevel: Int) {
+        val q = levelColor(quotaLevel)
+        val d = levelColor(daysLevel)
+
+        binding.quotaColor = q ?: ContextCompat.getColor(context, R.color.orion_primary)
+        binding.daysColor = d ?: ContextCompat.getColor(context, R.color.orion_title)
+        binding.quotaBar.progressTintList = if (q != null) ColorStateList.valueOf(q) else null
+    }
+
+    suspend fun setProfileIndex(count: Int, index: Int) {
+        withContext(Dispatchers.Main) {
+            val base = context.getString(R.string.orion_current_plan)
+
+            binding.planLabel = if (count > 1 && index >= 0) {
+                val dots = (0 until count).joinToString(" ") { if (it == index) "\u25cf" else "\u25cb" }
+                "$base  $dots"
+            } else {
+                base
+            }
+        }
+    }
+
+    suspend fun animateProfileSwitch(next: Boolean) {
+        withContext(Dispatchers.Main) {
+            val card = binding.subCard
+            val dist = context.resources.displayMetrics.density * 48 * (if (next) -1 else 1)
+
+            card.animate()
+                .translationX(dist)
+                .alpha(0.2f)
+                .setDuration(110)
+                .withEndAction {
+                    card.translationX = -dist
+                    card.animate().translationX(0f).alpha(1f).setDuration(160).start()
+                }
+                .start()
+        }
+    }
+
+    suspend fun showLinkMenu(autoOn: Boolean): Int? {
+        return withContext(Dispatchers.Main) {
+            val items = arrayOf(
+                context.getString(R.string.orion_menu_auto),
+                context.getString(R.string.orion_menu_account),
+                context.getString(R.string.orion_menu_manual),
+                context.getString(if (autoOn) R.string.orion_menu_auto_on else R.string.orion_menu_auto_off)
             )
-            imageView.setRenderEffect(effect)
+
+            suspendCancellableCoroutine<Int?> { cont ->
+                val dialog = MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.orion_edit_link)
+                    .setItems(items) { d, which ->
+                        if (cont.isActive) cont.resume(which)
+                        d.dismiss()
+                    }
+                    .setOnCancelListener {
+                        if (cont.isActive) cont.resume(null)
+                    }
+                    .show()
+
+                cont.invokeOnCancellation { dialog.dismiss() }
+            }
         }
+    }
+
+    suspend fun showAirportDialog(url: String, email: String, hasPassword: Boolean): AirportInput? {
+        return withContext(Dispatchers.Main) {
+            val pad = (20 * context.resources.displayMetrics.density).toInt()
+            val box = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad, pad / 2, pad, 0)
+            }
+
+            fun field(hintRes: Int, text: String, type: Int): EditText {
+                val edit = EditText(context)
+
+                edit.setHint(hintRes)
+                edit.setText(text)
+                edit.inputType = type
+                edit.setSingleLine(true)
+
+                box.addView(
+                    edit,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+
+                return edit
+            }
+
+            val fUrl = field(
+                R.string.orion_airport_url,
+                url,
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            )
+            val fEmail = field(
+                R.string.orion_airport_email,
+                email,
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            )
+            val fPwd = field(
+                if (hasPassword) R.string.orion_airport_pwd_keep else R.string.orion_airport_pwd,
+                "",
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            )
+
+            suspendCancellableCoroutine<AirportInput?> { cont ->
+                val dialog = MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.orion_airport_title)
+                    .setMessage(R.string.orion_airport_note)
+                    .setView(box)
+                    .setPositiveButton(R.string.ok) { _, _ ->
+                        val pwd = fPwd.text.toString()
+
+                        if (cont.isActive) {
+                            cont.resume(
+                                AirportInput(
+                                    fUrl.text.toString().trim(),
+                                    fEmail.text.toString().trim(),
+                                    if (pwd.isEmpty()) null else pwd
+                                )
+                            )
+                        }
+                    }
+                    .setNegativeButton(R.string.cancel) { _, _ ->
+                        if (cont.isActive) cont.resume(null)
+                    }
+                    .setOnCancelListener {
+                        if (cont.isActive) cont.resume(null)
+                    }
+                    .show()
+
+                cont.invokeOnCancellation { dialog.dismiss() }
+            }
+        }
+    }
+
+    suspend fun showModeDialog(current: TunnelState.Mode): TunnelState.Mode? {
+        return withContext(Dispatchers.Main) {
+            val modes = listOf(TunnelState.Mode.Rule, TunnelState.Mode.Global, TunnelState.Mode.Direct)
+            val names = arrayOf(
+                context.getString(R.string.rule_mode),
+                context.getString(R.string.global_mode),
+                context.getString(R.string.direct_mode)
+            )
+
+            suspendCancellableCoroutine<TunnelState.Mode?> { cont ->
+                val dialog = MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.orion_mode_title)
+                    .setSingleChoiceItems(names, max(modes.indexOf(current), 0)) { d, which ->
+                        if (cont.isActive) cont.resume(modes[which])
+                        d.dismiss()
+                    }
+                    .setOnCancelListener {
+                        if (cont.isActive) cont.resume(null)
+                    }
+                    .show()
+
+                cont.invokeOnCancellation { dialog.dismiss() }
+            }
+        }
+    }
+
+    private fun fmtBytes(b: Long): Pair<String, String> {
+        val gb = b / 1073741824.0
+        return when {
+            gb >= 100 -> Pair(String.format(Locale.US, "%.0f", gb), "GB")
+            gb >= 1 -> Pair(String.format(Locale.US, "%.1f", gb), "GB")
+            else -> Pair(String.format(Locale.US, "%.1f", b / 1048576.0), "MB")
+        }
+    }
+
+    suspend fun showAbout(versionName: String) {
+        withContext(Dispatchers.Main) {
+            val binding = DesignAboutBinding.inflate(context.layoutInflater).apply {
+                this.versionName = versionName
+            }
+
+            AlertDialog.Builder(context)
+                .setView(binding.root)
+                .show()
+        }
+    }
+
+    init {
+        binding.self = this
+
+        binding.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+
+            override fun onViewDetachedFromWindow(v: View) {
+                spinAnim?.cancel()
+                pulseAnim?.cancel()
+                refreshAnim?.cancel()
+                spinAnim = null
+                pulseAnim = null
+                refreshAnim = null
+            }
+        })
+
+        binding.speed = ""
+        binding.quotaColor = ContextCompat.getColor(context, R.color.orion_primary)
+        binding.daysColor = ContextCompat.getColor(context, R.color.orion_title)
+
+        val slop = context.resources.displayMetrics.density * 40
+        var swiped = false
+        val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                val dx = e2.x - (e1?.x ?: e2.x)
+                val dy = e2.y - (e1?.y ?: e2.y)
+
+                if (abs(dx) > slop && abs(dx) > abs(dy) * 1.5f && abs(velocityX) > 400f) {
+                    swiped = true
+                    request(if (dx < 0) Request.NextProfile else Request.PrevProfile)
+                    return true
+                }
+
+                return false
+            }
+        })
+        binding.subCard.setOnTouchListener { v, event ->
+            detector.onTouchEvent(event)
+
+            if (swiped && event.actionMasked == MotionEvent.ACTION_UP) {
+                swiped = false
+                v.isPressed = false
+                true
+            } else {
+                false
+            }
+        }
+
+        binding.colorClashStarted = context.resolveThemedColor(com.google.android.material.R.attr.colorPrimary)
+        binding.colorClashStopped = context.resolveThemedColor(R.attr.colorClashStopped)
+    }
+
+    fun request(request: Request) {
+        if (request == Request.ToggleStatus) {
+            binding.root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        }
+
+        requests.trySend(request)
     }
 }
