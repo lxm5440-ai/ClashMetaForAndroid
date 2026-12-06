@@ -10,6 +10,7 @@
         <variable name="colorClashStarted" type="int" />
         <variable name="colorClashStopped" type="int" />
         <variable name="hasProviders" type="boolean" />
+        <variable name="currentNode" type="String" />
         <variable name="subStatus" type="String" />
         <variable name="subNormal" type="boolean" />
         <variable name="quotaRemaining" type="String" />
@@ -34,27 +35,29 @@
         <ScrollView
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:fillViewport="true"
             android:scrollbars="none">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:clipChildren="false"
                 android:clipToPadding="false"
                 android:orientation="vertical"
-                android:paddingHorizontal="20dp"
+                android:paddingHorizontal="18dp"
                 android:paddingTop="@{self.surface.insets.top}"
                 android:paddingBottom="@{self.surface.insets.bottom}">
 
                 <!-- Top bar -->
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="64dp"
+                    android:layout_height="52dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <View
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
                         android:background="@drawable/ic_clash" />
 
                     <TextView
@@ -62,74 +65,84 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="10dp"
                         android:layout_weight="1"
-                        android:text="@string/application_name"
+                        android:singleLine="true"
+                        android:text="@string/orion_title"
                         android:textColor="@color/orion_title"
                         android:textSize="20sp"
                         android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_orion_chip"
-                        android:paddingHorizontal="14dp"
-                        android:paddingVertical="6dp"
-                        android:text="@{mode}"
-                        android:textColor="@color/orion_primary"
-                        android:textSize="13sp"
-                        android:visibility="@{clashRunning ? View.VISIBLE : View.GONE}" />
                 </LinearLayout>
 
-                <!-- Big connect button -->
-                <FrameLayout
-                    android:layout_width="230dp"
-                    android:layout_height="230dp"
-                    android:layout_gravity="center_horizontal"
-                    android:layout_marginTop="24dp"
-                    android:background="@drawable/bg_orion_ring_outer"
-                    android:padding="20dp">
+                <!-- Hero: button + status (takes the leftover height) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:gravity="center"
+                    android:minHeight="230dp"
+                    android:orientation="vertical">
 
                     <FrameLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:background="@drawable/bg_orion_ring_inner"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
-                        android:onClick="@{() -> self.request(Request.ToggleStatus)}">
+                        android:layout_width="190dp"
+                        android:layout_height="190dp"
+                        android:clipChildren="false">
 
-                        <ImageView
-                            android:layout_width="56dp"
-                            android:layout_height="56dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@null"
-                            android:src="@{clashRunning ? @drawable/ic_orion_stop : @drawable/ic_orion_play}" />
+                        <View
+                            android:id="@+id/ringGlow"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@drawable/bg_orion_glow"
+                            android:visibility="invisible" />
+
+                        <View
+                            android:id="@+id/ringOuter"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@drawable/bg_orion_ring_outer" />
+
+                        <FrameLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:layout_margin="18dp"
+                            android:background="@{clashRunning ? @drawable/bg_orion_ring_on : @drawable/bg_orion_ring_inner}"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackgroundBorderless"
+                            android:onClick="@{() -> self.request(Request.ToggleStatus)}">
+
+                            <ImageView
+                                android:layout_width="48dp"
+                                android:layout_height="48dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@null"
+                                android:src="@{clashRunning ? @drawable/ic_orion_stop : @drawable/ic_orion_play}" />
+                        </FrameLayout>
                     </FrameLayout>
-                </FrameLayout>
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:gravity="center"
-                    android:text="@{clashRunning ? @string/running : @string/stopped}"
-                    android:textColor="@color/orion_title"
-                    android:textSize="30sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:gravity="center"
+                        android:text="@{clashRunning ? @string/running : @string/stopped}"
+                        android:textColor="@color/orion_title"
+                        android:textSize="26sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:gravity="center"
-                    android:text="@{clashRunning ? @string/format_traffic_forwarded(forwarded) : @string/tap_to_start}"
-                    android:textColor="@color/orion_sub"
-                    android:textSize="15sp" />
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        android:text="@{clashRunning ? @string/format_traffic_forwarded(forwarded) : @string/tap_to_start}"
+                        android:textColor="@color/orion_sub"
+                        android:textSize="14sp" />
+                </LinearLayout>
 
                 <!-- Proxy card -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="32dp"
                     android:background="@drawable/bg_orion_card"
                     android:clickable="true"
                     android:focusable="true"
@@ -137,16 +150,16 @@
                     android:gravity="center_vertical"
                     android:onClick="@{() -> self.request(Request.OpenProxy)}"
                     android:orientation="horizontal"
-                    android:padding="18dp">
+                    android:padding="14dp">
 
                     <FrameLayout
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
                         android:background="@drawable/bg_orion_icon">
 
                         <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
                             android:layout_gravity="center"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_baseline_flash_on"
@@ -156,36 +169,41 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="12dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:includeFontPadding="false"
                             android:text="@string/proxy"
                             android:textColor="@color/orion_title"
-                            android:textSize="18sp"
+                            android:textSize="17sp"
                             android:textStyle="bold" />
 
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:text="@string/orion_proxy_hint"
-                            android:textColor="@color/orion_sub"
+                            android:layout_marginTop="4dp"
+                            android:ellipsize="end"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:text="@{currentNode != null ? currentNode : @string/orion_proxy_hint}"
+                            android:textColor="@{currentNode != null ? @color/orion_primary : @color/orion_sub}"
                             android:textSize="13sp" />
                     </LinearLayout>
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
                         android:background="@drawable/bg_orion_chip"
                         android:paddingHorizontal="12dp"
                         android:paddingVertical="6dp"
                         android:text="@{mode}"
                         android:textColor="@color/orion_primary"
-                        android:textSize="13sp"
+                        android:textSize="12sp"
                         android:visibility="@{mode != null ? View.VISIBLE : View.GONE}" />
                 </LinearLayout>
 
@@ -193,14 +211,14 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="12dp"
                     android:background="@drawable/bg_orion_card"
                     android:clickable="true"
                     android:focusable="true"
                     android:foreground="?attr/selectableItemBackground"
                     android:onClick="@{() -> self.request(Request.OpenProfiles)}"
                     android:orientation="vertical"
-                    android:padding="18dp">
+                    android:padding="16dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -209,13 +227,13 @@
                         android:orientation="horizontal">
 
                         <FrameLayout
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
                             android:background="@drawable/bg_orion_icon">
 
                             <ImageView
-                                android:layout_width="24dp"
-                                android:layout_height="24dp"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
                                 android:layout_gravity="center"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_baseline_view_list"
@@ -230,21 +248,24 @@
                             android:orientation="vertical">
 
                             <TextView
-                                android:layout_width="wrap_content"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:ellipsize="end"
+                                android:includeFontPadding="false"
                                 android:maxLines="1"
                                 android:text="@{profileName != null ? profileName : @string/not_selected}"
                                 android:textColor="@color/orion_title"
-                                android:textSize="18sp"
+                                android:textSize="17sp"
                                 android:textStyle="bold" />
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:includeFontPadding="false"
                                 android:text="@string/orion_current_plan"
                                 android:textColor="@color/orion_sub"
-                                android:textSize="13sp" />
+                                android:textSize="12sp" />
                         </LinearLayout>
 
                         <TextView
@@ -253,51 +274,69 @@
                             android:background="@{subNormal ? @drawable/bg_orion_badge_ok : @drawable/bg_orion_badge_warn}"
                             android:paddingHorizontal="12dp"
                             android:paddingVertical="6dp"
+                            android:singleLine="true"
                             android:text="@{subStatus}"
                             android:textColor="@{subNormal ? @color/orion_ok_text : @color/orion_warn_text}"
-                            android:textSize="13sp"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
+
+                        <ImageView
+                            android:id="@+id/refreshIcon"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="4dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@null"
+                            android:onClick="@{() -> self.request(Request.RefreshProfile)}"
+                            android:padding="8dp"
+                            android:src="@drawable/ic_baseline_sync"
+                            app:tint="@color/orion_primary" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
+                        android:layout_marginTop="12dp"
                         android:gravity="bottom"
                         android:orientation="horizontal">
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:includeFontPadding="false"
                             android:text="@{quotaRemaining}"
                             android:textColor="@color/orion_primary"
-                            android:textSize="40sp"
+                            android:textSize="34sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
-                            android:layout_marginBottom="6dp"
+                            android:layout_marginBottom="4dp"
                             android:layout_weight="1"
+                            android:includeFontPadding="false"
+                            android:singleLine="true"
                             android:text="@{quotaUnit}"
                             android:textColor="@color/orion_sub"
-                            android:textSize="15sp" />
+                            android:textSize="14sp" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginBottom="6dp"
+                            android:layout_marginBottom="4dp"
+                            android:includeFontPadding="false"
+                            android:singleLine="true"
                             android:text="@{quotaUsedText}"
                             android:textColor="@color/orion_sub"
-                            android:textSize="13sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <ProgressBar
                         style="?android:attr/progressBarStyleHorizontal"
                         android:layout_width="match_parent"
-                        android:layout_height="10dp"
-                        android:layout_marginTop="10dp"
+                        android:layout_height="8dp"
+                        android:layout_marginTop="8dp"
                         android:max="100"
                         android:progress="@{quotaPercent}"
                         android:progressDrawable="@drawable/progress_orion" />
@@ -305,13 +344,13 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginTop="16dp"
+                        android:layout_marginTop="12dp"
                         android:background="#E4DEFA" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
+                        android:layout_marginTop="10dp"
                         android:baselineAligned="false"
                         android:orientation="horizontal">
 
@@ -325,20 +364,23 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:includeFontPadding="false"
                                 android:text="@string/orion_label_used"
                                 android:textColor="@color/orion_sub"
                                 android:textSize="12sp" />
 
                             <TextView
                                 android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
+                                android:layout_height="24dp"
                                 android:layout_marginTop="4dp"
+                                android:gravity="center"
+                                android:includeFontPadding="false"
+                                android:singleLine="true"
                                 android:text="@{quotaUsed}"
                                 android:textColor="@color/orion_title"
-                                android:textSize="16sp"
+                                android:textSize="15sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
-
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -349,20 +391,23 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:includeFontPadding="false"
                                 android:text="@string/orion_label_days"
                                 android:textColor="@color/orion_sub"
                                 android:textSize="12sp" />
 
                             <TextView
                                 android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
+                                android:layout_height="24dp"
                                 android:layout_marginTop="4dp"
+                                android:gravity="center"
+                                android:includeFontPadding="false"
+                                android:singleLine="true"
                                 android:text="@{daysLeft}"
                                 android:textColor="@color/orion_title"
-                                android:textSize="16sp"
+                                android:textSize="15sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
-
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
@@ -373,17 +418,21 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:includeFontPadding="false"
                                 android:text="@string/orion_label_expire"
                                 android:textColor="@color/orion_sub"
                                 android:textSize="12sp" />
 
                             <TextView
                                 android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
+                                android:layout_height="24dp"
                                 android:layout_marginTop="4dp"
+                                android:gravity="center"
+                                android:includeFontPadding="false"
+                                android:singleLine="true"
                                 android:text="@{expireText}"
                                 android:textColor="@color/orion_title"
-                                android:textSize="16sp"
+                                android:textSize="15sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>
@@ -393,12 +442,12 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:layout_marginBottom="16dp"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="12dp"
                     android:background="@drawable/bg_orion_nav"
                     android:baselineAligned="false"
                     android:orientation="horizontal"
-                    android:paddingVertical="10dp">
+                    android:paddingVertical="8dp">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -411,8 +460,8 @@
                         android:visibility="@{clashRunning &amp;&amp; hasProviders ? View.VISIBLE : View.GONE}">
 
                         <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_baseline_swap_vertical_circle"
                             app:tint="@color/orion_primary" />
@@ -423,9 +472,8 @@
                             android:layout_marginTop="2dp"
                             android:text="@string/providers"
                             android:textColor="@color/orion_title"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
                     </LinearLayout>
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -436,8 +484,8 @@
                         android:orientation="vertical">
 
                         <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_baseline_assignment"
                             app:tint="@color/orion_primary" />
@@ -448,9 +496,8 @@
                             android:layout_marginTop="2dp"
                             android:text="@string/logs"
                             android:textColor="@color/orion_title"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
                     </LinearLayout>
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -461,8 +508,8 @@
                         android:orientation="vertical">
 
                         <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_baseline_settings"
                             app:tint="@color/orion_primary" />
@@ -473,9 +520,8 @@
                             android:layout_marginTop="2dp"
                             android:text="@string/settings"
                             android:textColor="@color/orion_title"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
                     </LinearLayout>
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -486,8 +532,8 @@
                         android:orientation="vertical">
 
                         <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_baseline_help_center"
                             app:tint="@color/orion_primary" />
@@ -498,9 +544,8 @@
                             android:layout_marginTop="2dp"
                             android:text="@string/help"
                             android:textColor="@color/orion_title"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
                     </LinearLayout>
-
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -511,8 +556,8 @@
                         android:orientation="vertical">
 
                         <ImageView
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_baseline_info"
                             app:tint="@color/orion_primary" />
@@ -523,7 +568,7 @@
                             android:layout_marginTop="2dp"
                             android:text="@string/about"
                             android:textColor="@color/orion_title"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
