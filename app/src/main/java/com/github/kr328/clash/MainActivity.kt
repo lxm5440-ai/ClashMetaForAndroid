@@ -31,10 +31,10 @@ class MainActivity : BaseActivity<MainDesign>() {
     override suspend fun main() {
         val mainDesign = MainDesign(
             context = this,
-            onOpenLogs = { },
-            onOpenSettings = { },
-            onOpenHelp = { },
-            onOpenAbout = { },
+            onOpenLogs = {},
+            onOpenSettings = {},
+            onOpenHelp = {},
+            onOpenAbout = {},
             onRequestPickBackground = {
                 pickBackgroundLauncher.launch(arrayOf("image/*"))
             },
