@@ -393,4 +393,10 @@
     <string name="orion_refresh_started">Updating subscription…</string>
     <string name="orion_refresh_ok">Subscription updated</string>
     <string name="orion_refresh_fail">Update failed, check network</string>
+    <string name="orion_mode_title">Switch mode</string>
+    <string name="orion_node_title">Select node</string>
+    <string name="orion_test">Test</string>
+    <string name="orion_testing">Testing…</string>
+    <string name="orion_open_full">Full page</string>
+    <string name="orion_no_nodes">No selectable groups</string>
 </resources>
