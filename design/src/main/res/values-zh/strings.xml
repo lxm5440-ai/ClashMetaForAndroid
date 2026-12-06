@@ -326,4 +326,9 @@
     <string name="orion_airport_saved">机场账号已保存</string>
     <string name="orion_login_start">正在登录机场…</string>
     <string name="orion_link_updated">订阅已更新</string>
+    <string name="orion_menu_auto_on">每天自动更新：已开启（点击关闭）</string>
+    <string name="orion_menu_auto_off">每天自动更新：已关闭（点击开启）</string>
+    <string name="orion_auto_enabled">已开启每天自动更新</string>
+    <string name="orion_auto_disabled">已关闭每天自动更新</string>
+    <string name="orion_auto_failed">自动更新失败，可以手动点一键更新</string>
 </resources>
