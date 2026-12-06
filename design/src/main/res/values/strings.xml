@@ -417,4 +417,9 @@
     <string name="orion_airport_saved">Airport account saved</string>
     <string name="orion_login_start">Logging in…</string>
     <string name="orion_link_updated">Subscription updated</string>
+    <string name="orion_menu_auto_on">Daily auto update: ON (tap to turn off)</string>
+    <string name="orion_menu_auto_off">Daily auto update: OFF (tap to turn on)</string>
+    <string name="orion_auto_enabled">Daily auto update enabled</string>
+    <string name="orion_auto_disabled">Daily auto update disabled</string>
+    <string name="orion_auto_failed">Auto update failed, try the manual one-tap update</string>
 </resources>
