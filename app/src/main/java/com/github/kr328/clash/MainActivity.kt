@@ -377,8 +377,10 @@ class MainActivity : BaseActivity<MainDesign>() {
             airportStore.panelUrl = input.url
             airportStore.email = input.email
 
-            if (input.password != null) {
-                airportStore.savePassword(input.password)
+            val newPassword = input.password
+
+            if (newPassword != null) {
+                airportStore.savePassword(newPassword)
             }
         } catch (e: Exception) {
             showExceptionToast(e)
@@ -391,19 +393,19 @@ class MainActivity : BaseActivity<MainDesign>() {
     }
 
     private suspend fun MainDesign.autoUpdateFromAirport() {
-        var password = airportStore.readPassword()
+        var saved: String? = airportStore.readPassword()
 
-        if (airportStore.panelUrl.isEmpty() || airportStore.email.isEmpty() || password == null) {
+        if (airportStore.panelUrl.isEmpty() || airportStore.email.isEmpty() || saved == null) {
             showToast(DesignR.string.orion_airport_need, ToastDuration.Short)
 
             if (!setupAirportAccount()) return
 
-            password = airportStore.readPassword() ?: return
+            saved = airportStore.readPassword()
         }
 
+        val pwd: String = saved ?: return
         val panel = airportStore.panelUrl
         val email = airportStore.email
-        val pwd: String = password
 
         setRefreshing(true)
         showToast(DesignR.string.orion_login_start, ToastDuration.Short)
