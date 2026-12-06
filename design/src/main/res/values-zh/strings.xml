@@ -308,4 +308,22 @@
     <string name="orion_testing">测速中…</string>
     <string name="orion_open_full">完整页面</string>
     <string name="orion_no_nodes">没有可选的策略组</string>
+    <string name="orion_edit_link">更换订阅链接</string>
+    <string name="orion_paste_clipboard">粘贴剪贴板</string>
+    <string name="orion_link_hint">订阅链接（http/https）</string>
+    <string name="orion_link_only_url">只有链接类订阅才能更换链接</string>
+    <string name="orion_link_changed">订阅链接已更换</string>
+    <string name="orion_menu_auto">一键登录并更新订阅</string>
+    <string name="orion_menu_account">设置机场网址和账号</string>
+    <string name="orion_menu_manual">手动粘贴订阅链接</string>
+    <string name="orion_airport_title">机场账号</string>
+    <string name="orion_airport_note">只保存在这台手机上，密码用系统密钥库加密。</string>
+    <string name="orion_airport_url">机场网址，例如 https://xxx.com</string>
+    <string name="orion_airport_email">登录邮箱</string>
+    <string name="orion_airport_pwd">密码</string>
+    <string name="orion_airport_pwd_keep">密码（留空则不修改）</string>
+    <string name="orion_airport_need">请先设置机场网址和账号</string>
+    <string name="orion_airport_saved">机场账号已保存</string>
+    <string name="orion_login_start">正在登录机场…</string>
+    <string name="orion_link_updated">订阅已更新</string>
 </resources>
