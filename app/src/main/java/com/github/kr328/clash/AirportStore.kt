@@ -1,0 +1,101 @@
+package com.github.kr328.clash
+
+import android.content.Context
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Stores the airport panel address and login. The password is encrypted with an
+ * AES key that lives in the Android Keystore, so it never sits on disk in plain text.
+ */
+class AirportStore(context: Context) {
+    private val prefs = context.applicationContext
+        .getSharedPreferences("airport_account", Context.MODE_PRIVATE)
+
+    var panelUrl: String
+        get() = prefs.getString("url", "") ?: ""
+        set(value) {
+            prefs.edit().putString("url", value).apply()
+        }
+
+    var email: String
+        get() = prefs.getString("email", "") ?: ""
+        set(value) {
+            prefs.edit().putString("email", value).apply()
+        }
+
+    fun hasPassword(): Boolean = readPassword() != null
+
+    fun savePassword(plain: String) {
+        prefs.edit().putString("pwd", encrypt(plain)).apply()
+    }
+
+    fun readPassword(): String? {
+        val saved = prefs.getString("pwd", null) ?: return null
+
+        return try {
+            decrypt(saved)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun key(): SecretKey {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            throw UnsupportedOperationException("Android 6.0 or later is required")
+        }
+
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = store.getKey(ALIAS, null) as? SecretKey
+
+        if (existing != null) return existing
+
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+        )
+
+        return generator.generateKey()
+    }
+
+    private fun encrypt(plain: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+
+        val iv = cipher.iv
+        val data = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+
+        return Base64.encodeToString(iv + data, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(saved: String): String {
+        val all = Base64.decode(saved, Base64.NO_WRAP)
+        val iv = all.copyOfRange(0, 12)
+        val data = all.copyOfRange(12, all.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+
+        return String(cipher.doFinal(data), Charsets.UTF_8)
+    }
+
+    companion object {
+        private const val ALIAS = "clash_airport_account"
+    }
+}

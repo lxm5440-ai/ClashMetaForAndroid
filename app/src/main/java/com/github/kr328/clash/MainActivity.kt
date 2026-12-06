@@ -1,5 +1,7 @@
 package com.github.kr328.clash
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -18,6 +20,8 @@ import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.common.util.ticker
 import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.NodeSheet
+import com.github.kr328.clash.design.dialog.requestModelTextInput
+import com.github.kr328.clash.design.util.showExceptionToast
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
@@ -42,6 +46,7 @@ class MainActivity : BaseActivity<MainDesign>() {
     private var healthChecked = false
     private var tick = 0
     private var lastTotal = -1L
+    private val airportStore by lazy { AirportStore(this) }
     private var lastTime = 0L
 
     override suspend fun main() {
@@ -143,6 +148,14 @@ class MainActivity : BaseActivity<MainDesign>() {
                                 design.animateProfileSwitch(next)
                                 withProfile { setActive(target) }
                                 design.fetch()
+                            }
+                        }
+                        MainDesign.Request.EditLink -> {
+                            when (design.showLinkMenu()) {
+                                0 -> design.autoUpdateFromAirport()
+                                1 -> design.setupAirportAccount()
+                                2 -> design.manualEditLink()
+                                else -> Unit
                             }
                         }
                         MainDesign.Request.OpenProfiles ->
@@ -310,6 +323,155 @@ class MainActivity : BaseActivity<MainDesign>() {
 
             setForwarded(total, speed)
         }
+    }
+
+    private suspend fun MainDesign.manualEditLink() {
+        val active = withProfile { queryActive() }
+
+        if (active == null || active.type != Profile.Type.Url) {
+            showToast(DesignR.string.orion_link_only_url, ToastDuration.Short)
+            return
+        }
+
+        val picked = requestModelTextInput(
+            initial = active.source,
+            title = getString(DesignR.string.orion_edit_link),
+            reset = getString(DesignR.string.orion_paste_clipboard),
+            hint = getString(DesignR.string.orion_link_hint),
+            error = getString(DesignR.string.invalid_url),
+            validator = { text -> isHttpLink(text.trim()) }
+        )
+        val link: String? = if (picked == null) readClipboardLink() else picked.trim()
+
+        if (link == null) {
+            showToast(DesignR.string.invalid_url, ToastDuration.Short)
+        } else if (link != active.source) {
+            setRefreshing(true)
+
+            try {
+                applySubscribeLink(link)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showExceptionToast(e)
+            } finally {
+                setRefreshing(false)
+                fetch()
+            }
+        }
+    }
+
+    private suspend fun MainDesign.setupAirportAccount(): Boolean {
+        val input = showAirportDialog(
+            airportStore.panelUrl.ifEmpty { "https://dfgsgs.934676.xyz" },
+            airportStore.email,
+            airportStore.hasPassword()
+        ) ?: return false
+
+        if (input.url.isEmpty() || input.email.isEmpty()) {
+            showToast(DesignR.string.invalid_url, ToastDuration.Short)
+            return false
+        }
+
+        try {
+            airportStore.panelUrl = input.url
+            airportStore.email = input.email
+
+            if (input.password != null) {
+                airportStore.savePassword(input.password)
+            }
+        } catch (e: Exception) {
+            showExceptionToast(e)
+            return false
+        }
+
+        showToast(DesignR.string.orion_airport_saved, ToastDuration.Short)
+
+        return airportStore.hasPassword()
+    }
+
+    private suspend fun MainDesign.autoUpdateFromAirport() {
+        var password = airportStore.readPassword()
+
+        if (airportStore.panelUrl.isEmpty() || airportStore.email.isEmpty() || password == null) {
+            showToast(DesignR.string.orion_airport_need, ToastDuration.Short)
+
+            if (!setupAirportAccount()) return
+
+            password = airportStore.readPassword() ?: return
+        }
+
+        val panel = airportStore.panelUrl
+        val email = airportStore.email
+        val pwd: String = password
+
+        setRefreshing(true)
+        showToast(DesignR.string.orion_login_start, ToastDuration.Short)
+
+        try {
+            val link = withContext(Dispatchers.IO) {
+                AirportClient.fetchSubscribeUrl(panel, email, pwd)
+            }
+
+            applySubscribeLink(link)
+
+            showToast(DesignR.string.orion_link_updated, ToastDuration.Short)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            showExceptionToast(e)
+        } finally {
+            setRefreshing(false)
+            fetch()
+        }
+    }
+
+    private suspend fun applySubscribeLink(link: String) {
+        val active = withProfile { queryActive() }
+
+        if (active != null && active.type == Profile.Type.Url) {
+            if (link == active.source) {
+                withProfile { update(active.uuid) }
+                return
+            }
+
+            try {
+                withProfile {
+                    patch(active.uuid, active.name, link, active.interval, active.ageSecretKey)
+                    commit(active.uuid)
+                }
+            } catch (e: Exception) {
+                withProfile { release(active.uuid) }
+                throw e
+            }
+        } else {
+            val host = try {
+                android.net.Uri.parse(AirportClient.normalize(airportStore.panelUrl)).host
+            } catch (e: Exception) {
+                null
+            }
+            val uuid = withProfile { create(Profile.Type.Url, host ?: "Airport", link) }
+
+            try {
+                withProfile { commit(uuid) }
+            } catch (e: Exception) {
+                withProfile { release(uuid) }
+                throw e
+            }
+
+            withProfile { queryByUUID(uuid)?.let { setActive(it) } }
+        }
+    }
+
+    private fun isHttpLink(text: String): Boolean {
+        return text.startsWith("http://") || text.startsWith("https://")
+    }
+
+    private fun readClipboardLink(): String? {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim()
+
+        return if (text != null && isHttpLink(text)) text else null
     }
 
     private fun formatSpeed(bytesPerSecond: Long): String {
