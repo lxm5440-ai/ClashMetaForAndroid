@@ -373,4 +373,20 @@
     <string name="shortcut_start_long">Start Clash service</string>
     <string name="shortcut_stop_short">Stop Clash</string>
     <string name="shortcut_stop_long">Stop Clash service</string>
+    <string name="orion_current_plan">Current plan</string>
+    <string name="orion_proxy_hint">Choose node / group</string>
+    <string name="orion_sub_ok">Subscription OK</string>
+    <string name="orion_sub_none">No profile</string>
+    <string name="orion_sub_expired">Expired</string>
+    <string name="orion_sub_exhausted">Data used up</string>
+    <string name="orion_remaining">remaining</string>
+    <string name="orion_used_fmt">Used %1$s / %2$s</string>
+    <string name="orion_used_only_fmt">Used %1$s</string>
+    <string name="orion_label_used">Used</string>
+    <string name="orion_label_days">Days left</string>
+    <string name="orion_label_expire">Expires</string>
+    <string name="orion_unlimited">Unlimited</string>
+    <string name="orion_forever">No expiry</string>
+    <string name="orion_add_profile">Add a profile first</string>
+    <string name="orion_day_unit">%1$d d</string>
 </resources>
