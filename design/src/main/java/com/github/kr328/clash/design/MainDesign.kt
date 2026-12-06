@@ -297,12 +297,13 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
-    suspend fun showLinkMenu(): Int? {
+    suspend fun showLinkMenu(autoOn: Boolean): Int? {
         return withContext(Dispatchers.Main) {
             val items = arrayOf(
                 context.getString(R.string.orion_menu_auto),
                 context.getString(R.string.orion_menu_account),
-                context.getString(R.string.orion_menu_manual)
+                context.getString(R.string.orion_menu_manual),
+                context.getString(if (autoOn) R.string.orion_menu_auto_on else R.string.orion_menu_auto_off)
             )
 
             suspendCancellableCoroutine<Int?> { cont ->
