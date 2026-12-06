@@ -20,6 +20,10 @@
         <variable name="quotaUsed" type="String" />
         <variable name="daysLeft" type="String" />
         <variable name="expireText" type="String" />
+        <variable name="speed" type="String" />
+        <variable name="planLabel" type="String" />
+        <variable name="quotaColor" type="int" />
+        <variable name="daysColor" type="int" />
 
         <import type="android.view.View" />
         <import type="com.github.kr328.clash.design.MainDesign.Request" />
@@ -134,7 +138,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:gravity="center"
-                        android:text="@{clashRunning ? @string/format_traffic_forwarded(forwarded) : @string/tap_to_start}"
+                        android:text="@{clashRunning ? speed + @string/format_traffic_forwarded(forwarded) : @string/tap_to_start}"
                         android:textColor="@color/orion_sub"
                         android:textSize="14sp" />
                 </LinearLayout>
@@ -204,11 +208,13 @@
                         android:text="@{mode}"
                         android:textColor="@color/orion_primary"
                         android:textSize="12sp"
-                        android:visibility="@{mode != null ? View.VISIBLE : View.GONE}" />
+                        android:onClick="@{() -> self.request(Request.SwitchMode)}"
+                        android:visibility="@{clashRunning &amp;&amp; mode != null ? View.VISIBLE : View.GONE}" />
                 </LinearLayout>
 
                 <!-- Subscription card -->
                 <LinearLayout
+                    android:id="@+id/subCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
@@ -263,7 +269,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="3dp"
                                 android:includeFontPadding="false"
-                                android:text="@string/orion_current_plan"
+                                android:text="@{planLabel != null ? planLabel : @string/orion_current_plan}"
                                 android:textColor="@color/orion_sub"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -305,7 +311,7 @@
                             android:layout_height="wrap_content"
                             android:includeFontPadding="false"
                             android:text="@{quotaRemaining}"
-                            android:textColor="@color/orion_primary"
+                            android:textColor="@{quotaColor}"
                             android:textSize="34sp"
                             android:textStyle="bold" />
 
@@ -333,6 +339,7 @@
                     </LinearLayout>
 
                     <ProgressBar
+                        android:id="@+id/quotaBar"
                         style="?android:attr/progressBarStyleHorizontal"
                         android:layout_width="match_parent"
                         android:layout_height="8dp"
@@ -404,7 +411,7 @@
                                 android:includeFontPadding="false"
                                 android:singleLine="true"
                                 android:text="@{daysLeft}"
-                                android:textColor="@color/orion_title"
+                                android:textColor="@{daysColor}"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
