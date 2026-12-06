@@ -298,4 +298,8 @@
     <string name="orion_forever">长期有效</string>
     <string name="orion_add_profile">请先添加订阅配置</string>
     <string name="orion_day_unit">%1$d 天</string>
+    <string name="orion_title">Clash Meta</string>
+    <string name="orion_refresh_started">正在更新订阅…</string>
+    <string name="orion_refresh_ok">订阅已更新</string>
+    <string name="orion_refresh_fail">更新失败，请检查网络</string>
 </resources>
