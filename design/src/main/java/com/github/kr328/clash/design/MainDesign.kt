@@ -3,10 +3,15 @@ package com.github.kr328.clash.design
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.content.Context
+import android.content.res.ColorStateList
+import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import com.github.kr328.clash.core.model.TunnelState
 import com.github.kr328.clash.core.util.trafficTotal
 import com.github.kr328.clash.design.databinding.DesignAboutBinding
@@ -15,7 +20,11 @@ import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.root
 import kotlinx.coroutines.Dispatchers
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.math.abs
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -32,6 +41,9 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         OpenHelp,
         OpenAbout,
         RefreshProfile,
+        SwitchMode,
+        PrevProfile,
+        NextProfile,
     }
 
     private val binding = DesignMainBinding
@@ -117,14 +129,19 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
-    suspend fun setForwarded(value: Long) {
+    suspend fun setForwarded(value: Long, speedText: String = "") {
         withContext(Dispatchers.Main) {
             binding.forwarded = value.trafficTotal()
+            binding.speed = speedText
         }
     }
 
+    var lastMode: TunnelState.Mode = TunnelState.Mode.Rule
+        private set
+
     suspend fun setMode(mode: TunnelState.Mode) {
         withContext(Dispatchers.Main) {
+            lastMode = mode
             binding.mode = when (mode) {
                 TunnelState.Mode.Direct -> context.getString(R.string.direct_mode)
                 TunnelState.Mode.Global -> context.getString(R.string.global_mode)
@@ -145,6 +162,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             val c = context
             val used = upload + download
             val none = "--"
+            var quotaLevel = 0
+            var daysLevel = 0
 
             if (!hasProfile) {
                 binding.subNormal = false
@@ -156,6 +175,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                 binding.quotaUsed = none
                 binding.daysLeft = none
                 binding.expireText = none
+                applyLevel(0, 0)
                 return@withContext
             }
 
@@ -168,6 +188,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                 val remain = max(total - used, 0L)
                 val r = fmtBytes(remain)
                 val t = fmtBytes(total)
+                val pct = (remain * 100 / total).toInt()
                 binding.quotaRemaining = r.first
                 binding.quotaUnit = r.second + " " + c.getString(R.string.orion_remaining)
                 binding.quotaUsedText = c.getString(
@@ -175,7 +196,12 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                     usedFmt.first + " " + usedFmt.second,
                     t.first + " " + t.second
                 )
-                binding.quotaPercent = (remain * 100 / total).toInt()
+                binding.quotaPercent = pct
+                quotaLevel = when {
+                    remain == 0L || pct < 10 -> 2
+                    pct < 20 -> 1
+                    else -> 0
+                }
                 if (remain == 0L) {
                     normal = false
                     status = c.getString(R.string.orion_sub_exhausted)
@@ -194,6 +220,11 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                 val ms = if (expire > 100_000_000_000L) expire else expire * 1000
                 val days = (ms - System.currentTimeMillis()) / 86_400_000L
                 binding.expireText = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(ms))
+                daysLevel = when {
+                    days < 3 -> 2
+                    days < 7 -> 1
+                    else -> 0
+                }
                 if (days < 0) {
                     normal = false
                     status = c.getString(R.string.orion_sub_expired)
@@ -208,6 +239,80 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
             binding.subNormal = normal
             binding.subStatus = status
+            applyLevel(quotaLevel, daysLevel)
+        }
+    }
+
+    private fun levelColor(level: Int): Int? {
+        return when (level) {
+            2 -> ContextCompat.getColor(context, R.color.orion_warn_text)
+            1 -> ContextCompat.getColor(context, R.color.orion_orange)
+            else -> null
+        }
+    }
+
+    private fun applyLevel(quotaLevel: Int, daysLevel: Int) {
+        val q = levelColor(quotaLevel)
+        val d = levelColor(daysLevel)
+
+        binding.quotaColor = q ?: ContextCompat.getColor(context, R.color.orion_primary)
+        binding.daysColor = d ?: ContextCompat.getColor(context, R.color.orion_title)
+        binding.quotaBar.progressTintList = if (q != null) ColorStateList.valueOf(q) else null
+    }
+
+    suspend fun setProfileIndex(count: Int, index: Int) {
+        withContext(Dispatchers.Main) {
+            val base = context.getString(R.string.orion_current_plan)
+
+            binding.planLabel = if (count > 1 && index >= 0) {
+                val dots = (0 until count).joinToString(" ") { if (it == index) "\u25cf" else "\u25cb" }
+                "$base  $dots"
+            } else {
+                base
+            }
+        }
+    }
+
+    suspend fun animateProfileSwitch(next: Boolean) {
+        withContext(Dispatchers.Main) {
+            val card = binding.subCard
+            val dist = context.resources.displayMetrics.density * 48 * (if (next) -1 else 1)
+
+            card.animate()
+                .translationX(dist)
+                .alpha(0.2f)
+                .setDuration(110)
+                .withEndAction {
+                    card.translationX = -dist
+                    card.animate().translationX(0f).alpha(1f).setDuration(160).start()
+                }
+                .start()
+        }
+    }
+
+    suspend fun showModeDialog(current: TunnelState.Mode): TunnelState.Mode? {
+        return withContext(Dispatchers.Main) {
+            val modes = listOf(TunnelState.Mode.Rule, TunnelState.Mode.Global, TunnelState.Mode.Direct)
+            val names = arrayOf(
+                context.getString(R.string.rule_mode),
+                context.getString(R.string.global_mode),
+                context.getString(R.string.direct_mode)
+            )
+
+            suspendCancellableCoroutine<TunnelState.Mode?> { cont ->
+                val dialog = MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.orion_mode_title)
+                    .setSingleChoiceItems(names, max(modes.indexOf(current), 0)) { d, which ->
+                        if (cont.isActive) cont.resume(modes[which])
+                        d.dismiss()
+                    }
+                    .setOnCancelListener {
+                        if (cont.isActive) cont.resume(null)
+                    }
+                    .show()
+
+                cont.invokeOnCancellation { dialog.dismiss() }
+            }
         }
     }
 
@@ -248,11 +353,49 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             }
         })
 
+        binding.speed = ""
+        binding.quotaColor = ContextCompat.getColor(context, R.color.orion_primary)
+        binding.daysColor = ContextCompat.getColor(context, R.color.orion_title)
+
+        val slop = context.resources.displayMetrics.density * 40
+        var swiped = false
+        val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                val dx = e2.x - (e1?.x ?: e2.x)
+                val dy = e2.y - (e1?.y ?: e2.y)
+
+                if (abs(dx) > slop && abs(dx) > abs(dy) * 1.5f && abs(velocityX) > 400f) {
+                    swiped = true
+                    request(if (dx < 0) Request.NextProfile else Request.PrevProfile)
+                    return true
+                }
+
+                return false
+            }
+        })
+        binding.subCard.setOnTouchListener { v, event ->
+            detector.onTouchEvent(event)
+
+            if (swiped && event.actionMasked == MotionEvent.ACTION_UP) {
+                swiped = false
+                v.isPressed = false
+                true
+            } else {
+                false
+            }
+        }
+
         binding.colorClashStarted = context.resolveThemedColor(com.google.android.material.R.attr.colorPrimary)
         binding.colorClashStopped = context.resolveThemedColor(R.attr.colorClashStopped)
     }
 
     fun request(request: Request) {
+        if (request == Request.ToggleStatus) {
+            binding.root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        }
+
         requests.trySend(request)
     }
 }
