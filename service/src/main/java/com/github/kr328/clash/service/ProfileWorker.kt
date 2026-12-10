@@ -92,6 +92,9 @@ class ProfileWorker : BaseService() {
             ProfileReceiver.scheduleNext(this, imported)
         } catch (e: Exception) {
             failed(imported.uuid, imported.name, e.message ?: "Unknown")
+
+            // 失败也要排下一次：1 小时后重试（以前失败后不再排，自动更新就此断掉）
+            ProfileReceiver.scheduleRetry(this, imported)
         }
     }
 

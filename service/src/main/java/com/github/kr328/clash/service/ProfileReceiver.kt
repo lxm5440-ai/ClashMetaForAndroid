@@ -79,25 +79,55 @@ class ProfileReceiver : BroadcastReceiver() {
         fun scheduleNext(context: Context, imported: Imported) {
             val intent = pendingIntentOf(context, imported)
 
-            context.getSystemService<AlarmManager>()?.cancel(intent)
+            val alarm = context.getSystemService<AlarmManager>() ?: return
 
-            if (imported.interval < TimeUnit.MINUTES.toMillis(15))
+            alarm.cancel(intent)
+
+            if (imported.type == Profile.Type.File)
                 return
 
+            // 每天凌晨 0 点自动重新订阅一次。以前 interval 为 0（面板没下发
+            // profile-update-interval、一键导入默认 0）时直接 return，永远不排闹钟，
+            // 这是自动更新没生效的主因。现在 URL 订阅一律排到下一个 0 点；
+            // 若面板给了更短的 interval，取两者较早者。
             val current = System.currentTimeMillis()
-            val last = context.importedDir
-                .resolve(imported.uuid.toString())
-                .resolve("config.yaml")
-                .lastModified()
+            val nextMidnight = java.util.Calendar.getInstance().apply {
+                timeInMillis = current
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+                add(java.util.Calendar.DAY_OF_YEAR, 1)
+            }.timeInMillis
 
-            // file not existed
-            if (last < 0)
-                return
+            var triggerAt = nextMidnight
 
-            val interval = (imported.interval - (current - last)).coerceAtLeast(0)
+            if (imported.interval >= TimeUnit.MINUTES.toMillis(15)) {
+                val last = context.importedDir
+                    .resolve(imported.uuid.toString())
+                    .resolve("config.yaml")
+                    .lastModified()
 
-            context.getSystemService<AlarmManager>()
-                ?.set(AlarmManager.RTC, current + interval, intent)
+                if (last > 0) {
+                    val byInterval = last + imported.interval
+
+                    if (byInterval in (current + 1) until triggerAt)
+                        triggerAt = byInterval
+                }
+            }
+
+            // setAndAllowWhileIdle：Doze 下也能唤醒（可能延后数分钟），无需精确闹钟权限
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, intent)
+        }
+
+        fun scheduleRetry(context: Context, imported: Imported) {
+            val intent = pendingIntentOf(context, imported)
+
+            context.getSystemService<AlarmManager>()?.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                System.currentTimeMillis() + TimeUnit.HOURS.toMillis(1),
+                intent
+            )
         }
 
         private suspend fun reset() = lock.withLock {

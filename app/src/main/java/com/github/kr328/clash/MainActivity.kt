@@ -440,22 +440,40 @@ class MainActivity : BaseActivity<MainDesign>() {
     private suspend fun MainDesign.silentAutoUpdate() {
         if (!airportStore.autoDaily) return
 
-        val pwd = airportStore.readPassword() ?: return
+        val now = System.currentTimeMillis()
+
+        // 以自然日为界：今天 0 点之后已更新过就不再重复（配合凌晨 0 点闹钟）
+        val todayMidnight = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        if (airportStore.lastAuto >= todayMidnight) return
+
+        val pwd = airportStore.readPassword()
         val panel = airportStore.panelUrl
         val email = airportStore.email
 
-        if (panel.isEmpty() || email.isEmpty()) return
-
-        val now = System.currentTimeMillis()
-
-        if (now - airportStore.lastAuto < 12L * 3600 * 1000) return
-
         try {
-            val link = withContext(Dispatchers.IO) {
-                AirportClient.fetchSubscribeUrl(panel, email, pwd)
-            }
+            if (pwd != null && panel.isNotEmpty() && email.isNotEmpty()) {
+                // 已绑定机场账号：重新登录拿最新订阅链接再更新
+                val link = withContext(Dispatchers.IO) {
+                    AirportClient.fetchSubscribeUrl(panel, email, pwd)
+                }
 
-            applySubscribeLink(link)
+                applySubscribeLink(link)
+            } else {
+                // 一键导入/复制链接导入的用户没绑账号：直接用现有订阅链接重新拉一次。
+                // 以前这里直接 return，导致这类订阅永远不会自动更新。
+                val active = withProfile { queryActive() }
+
+                if (active == null || active.type != Profile.Type.Url) return
+
+                withProfile { update(active.uuid) }
+            }
 
             airportStore.lastAuto = now
 
