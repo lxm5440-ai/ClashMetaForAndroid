@@ -16,6 +16,7 @@ import com.github.kr328.clash.common.id.UndefinedIds
 import com.github.kr328.clash.common.util.setUUID
 import com.github.kr328.clash.common.util.uuid
 import com.github.kr328.clash.service.data.ImportedDao
+import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.service.util.sendProfileUpdateCompleted
 import com.github.kr328.clash.service.util.sendProfileUpdateFailed
 import kotlinx.coroutines.*
@@ -172,12 +173,48 @@ class ProfileWorker : BaseService() {
             .setGroup(RESULT_CHANNEL)
     }
 
+    private fun nowText(): String =
+        java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+            .format(java.util.Date())
+
+    // 数 config.yaml 里 proxies 列表的节点数；provider 型订阅数不到时返回 0，
+    // 通知就不报数字，绝不编一个假节点数。
+    private fun nodeCount(uuid: UUID): Int = try {
+        val config = importedDir.resolve(uuid.toString()).resolve("config.yaml")
+
+        if (!config.exists()) 0 else {
+            var inProxies = false
+            var count = 0
+
+            config.forEachLine { line ->
+                when {
+                    line.startsWith("proxies:") -> inProxies = true
+                    inProxies && line.isNotBlank() && !line[0].isWhitespace() &&
+                        !line.startsWith("-") -> inProxies = false
+                    inProxies && line.trimStart().startsWith("- name:") -> count++
+                    inProxies && line.trimStart().startsWith("- {") -> count++
+                }
+            }
+
+            count
+        }
+    } catch (e: Exception) {
+        0
+    }
+
     private fun completed(uuid: UUID, name: String) {
         val id = UndefinedIds.next()
 
+        val nodes = nodeCount(uuid)
+        val text = if (nodes > 0)
+            getString(R.string.format_update_complete_detail, name, nowText(), nodes)
+        else
+            getString(R.string.format_update_complete_no_count, name, nowText())
+
         val notification = resultBuilder(id, uuid)
             .setContentTitle(getString(R.string.update_successfully))
-            .setContentText(getString(R.string.format_update_complete, name))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .build()
 
         NotificationManagerCompat.from(this)
@@ -189,7 +226,9 @@ class ProfileWorker : BaseService() {
     private fun failed(uuid: UUID, name: String, reason: String) {
         val id = UndefinedIds.next()
 
-        val content = getString(R.string.format_update_failure, name, reason)
+        val content = getString(
+            R.string.format_update_failure_detail, name, nowText(), reason
+        )
 
         val notification = resultBuilder(id, uuid)
             .setContentTitle(getString(R.string.update_failure))
