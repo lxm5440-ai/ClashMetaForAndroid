@@ -62,6 +62,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     override val root: View
         get() = binding.root
 
+    private var refreshAnim: ObjectAnimator? = null
+
     suspend fun setProfileName(name: String?) {
         withContext(Dispatchers.Main) {
             binding.profileName = name
@@ -431,11 +433,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             override fun onViewAttachedToWindow(v: View) {}
 
             override fun onViewDetachedFromWindow(v: View) {
-                spinAnim?.cancel()
-                pulseAnim?.cancel()
                 refreshAnim?.cancel()
-                spinAnim = null
-                pulseAnim = null
                 refreshAnim = null
             }
         })
