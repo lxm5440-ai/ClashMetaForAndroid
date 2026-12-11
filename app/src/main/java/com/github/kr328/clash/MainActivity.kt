@@ -480,14 +480,14 @@ class MainActivity : BaseActivity<MainDesign>() {
 
             airportStore.lastAuto = now
             airportStore.appendUpdateLog("自动更新成功")
-            design.setUpdateLog(lastUpdateText())
+            setUpdateLog(lastUpdateText())
 
             fetch()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             airportStore.appendUpdateLog("自动更新失败：" + localizeError(e.message))
-            design.setUpdateLog(lastUpdateText())
+            setUpdateLog(lastUpdateText())
             showToast(DesignR.string.orion_auto_failed, ToastDuration.Long)
         }
     }
