@@ -1,0 +1,48 @@
+name: Release arm64 APK from Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Source workflow run ID"
+        required: true
+        default: "48719968370"
+      tag:
+        description: "Release tag"
+        required: true
+        default: "build-48719968370-arm64"
+      target_sha:
+        description: "Commit SHA for the tag"
+        required: true
+        default: "0c11d9e1da0497a40bc265a37f49227ac20fde11"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run_id }}
+      TAG: ${{ inputs.tag }}
+      TARGET_SHA: ${{ inputs.target_sha }}
+    steps:
+      - name: Download arm64-v8a artifact
+        run: |
+          mkdir -p dist
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "CMFA Debug Unsigned APK (arm64-v8a)" --dir dist
+          find dist -type f -ls
+      - name: Create or update Release
+        run: |
+          APK="$(find dist -type f -name '*.apk' | head -n 1)"
+          if [ -z "$APK" ]; then echo "No APK found in artifact" >&2; exit 1; fi
+          ls -lh "$APK"
+          NOTES="arm64-v8a APK from workflow run $RUN_ID (https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN_ID), commit $TARGET_SHA. Artifact: CMFA Debug Unsigned APK (arm64-v8a)."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" --title "ClashMetaForAndroid arm64-v8a (run $RUN_ID)" --notes "$NOTES"
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY"
