@@ -43,6 +43,16 @@ class AirportStore(context: Context) {
             prefs.edit().putBoolean("auto_daily", value).apply()
         }
 
+    fun appendUpdateLog(message: String) {
+        val time = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault())
+            .format(java.util.Date())
+        val old = prefs.getString("update_log", "") ?: ""
+        val lines = (listOf("[$time] $message") + old.lines().filter { it.isNotBlank() }).take(30)
+        prefs.edit().putString("update_log", lines.joinToString("\n")).apply()
+    }
+
+    fun readUpdateLog(): String = prefs.getString("update_log", "") ?: ""
+
     fun hasPassword(): Boolean = readPassword() != null
 
     fun savePassword(plain: String) {

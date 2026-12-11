@@ -24,6 +24,7 @@
         <variable name="planLabel" type="String" />
         <variable name="quotaColor" type="int" />
         <variable name="daysColor" type="int" />
+        <variable name="updateLog" type="String" />
 
         <import type="android.view.View" />
         <import type="com.github.kr328.clash.design.MainDesign.Request" />
@@ -107,72 +108,55 @@
                         app:tint="@color/orion_title" />
                 </RelativeLayout>
 
-                <!-- Hero: button + status (takes the leftover height) -->
+                <!-- Switch card -->
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:layout_marginTop="36dp"
-                    android:clipChildren="false"
-                    android:gravity="center"
-                    android:minHeight="230dp"
-                    android:orientation="vertical">
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:background="@drawable/bg_orion_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:onClick="@{() -> self.request(Request.ToggleStatus)}"
+                    android:orientation="horizontal"
+                    android:padding="18dp">
 
-                    <FrameLayout
-                        android:layout_width="190dp"
-                        android:layout_height="190dp"
-                        android:clipChildren="false">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
 
-                        <View
-                            android:id="@+id/ringGlow"
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="false"
+                            android:text="@{clashRunning ? @string/running : @string/stopped}"
+                            android:textColor="@color/orion_title"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+
+                        <TextView
                             android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:background="@drawable/bg_orion_glow"
-                            android:visibility="invisible" />
-
-                        <View
-                            android:id="@+id/ringOuter"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:background="@drawable/bg_orion_ring_outer" />
-
-                        <FrameLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:layout_margin="18dp"
-                            android:background="@{clashRunning ? @drawable/bg_orion_ring_on : @drawable/bg_orion_ring_inner}"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:foreground="?attr/selectableItemBackgroundBorderless"
-                            android:onClick="@{() -> self.request(Request.ToggleStatus)}">
-
-                            <ImageView
-                                android:layout_width="48dp"
-                                android:layout_height="48dp"
-                                android:layout_gravity="center"
-                                android:contentDescription="@null"
-                                android:src="@{clashRunning ? @drawable/ic_orion_stop : @drawable/ic_orion_play}" />
-                        </FrameLayout>
-                    </FrameLayout>
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:includeFontPadding="false"
+                            android:text="@{clashRunning ? speed + @string/format_traffic_forwarded(forwarded) : @string/tap_to_start}"
+                            android:textColor="@color/orion_sub"
+                            android:textSize="14sp" />
+                    </LinearLayout>
 
                     <TextView
-                        android:layout_width="match_parent"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:gravity="center"
-                        android:text="@{clashRunning ? @string/running : @string/stopped}"
-                        android:textColor="@color/orion_title"
-                        android:textSize="26sp"
+                        android:background="@{clashRunning ? @drawable/bg_orion_badge_warn : @drawable/bg_orion_badge_ok}"
+                        android:paddingHorizontal="20dp"
+                        android:paddingVertical="10dp"
+                        android:text="@{clashRunning ? @string/orion_stop : @string/orion_start}"
+                        android:textColor="@{clashRunning ? @color/orion_warn_text : @color/orion_ok_text}"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center"
-                        android:text="@{clashRunning ? speed + @string/format_traffic_forwarded(forwarded) : @string/tap_to_start}"
-                        android:textColor="@color/orion_sub"
-                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <!-- Proxy card -->
@@ -488,6 +472,15 @@
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@{updateLog}"
+                    android:textColor="@color/orion_sub"
+                    android:textSize="12sp"
+                    android:visibility="@{updateLog != null ? View.VISIBLE : View.GONE}" />
 
                 <View
                     android:layout_width="match_parent"

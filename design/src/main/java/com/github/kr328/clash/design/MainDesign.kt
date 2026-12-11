@@ -1,7 +1,6 @@
 package com.github.kr328.clash.design
 
 import android.animation.ObjectAnimator
-import android.animation.PropertyValuesHolder
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.content.res.ColorStateList
@@ -11,7 +10,6 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -70,49 +68,9 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
-    private var spinAnim: ObjectAnimator? = null
-    private var pulseAnim: ObjectAnimator? = null
-    private var refreshAnim: ObjectAnimator? = null
-
-    private fun updateAnim(running: Boolean) {
-        if (running) {
-            binding.ringGlow.visibility = View.VISIBLE
-            if (spinAnim == null) {
-                spinAnim = ObjectAnimator.ofFloat(binding.ringOuter, View.ROTATION, 0f, 360f).apply {
-                    duration = 18000
-                    repeatCount = ObjectAnimator.INFINITE
-                    interpolator = LinearInterpolator()
-                    start()
-                }
-            }
-            if (pulseAnim == null) {
-                pulseAnim = ObjectAnimator.ofPropertyValuesHolder(
-                    binding.ringGlow,
-                    PropertyValuesHolder.ofFloat(View.ALPHA, 0.35f, 1f),
-                    PropertyValuesHolder.ofFloat(View.SCALE_X, 0.92f, 1.08f),
-                    PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.92f, 1.08f)
-                ).apply {
-                    duration = 1800
-                    repeatCount = ObjectAnimator.INFINITE
-                    repeatMode = ObjectAnimator.REVERSE
-                    interpolator = AccelerateDecelerateInterpolator()
-                    start()
-                }
-            }
-        } else {
-            spinAnim?.cancel()
-            spinAnim = null
-            pulseAnim?.cancel()
-            pulseAnim = null
-            binding.ringOuter.rotation = 0f
-            binding.ringGlow.visibility = View.INVISIBLE
-        }
-    }
-
     suspend fun setClashRunning(running: Boolean) {
         withContext(Dispatchers.Main) {
             binding.clashRunning = running
-            updateAnim(running)
         }
     }
 
@@ -308,7 +266,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                 context.getString(R.string.orion_menu_auto),
                 context.getString(R.string.orion_menu_account),
                 context.getString(R.string.orion_menu_manual),
-                context.getString(if (autoOn) R.string.orion_menu_auto_on else R.string.orion_menu_auto_off)
+                context.getString(if (autoOn) R.string.orion_menu_auto_on else R.string.orion_menu_auto_off),
+                context.getString(R.string.orion_menu_log)
             )
 
             suspendCancellableCoroutine<Int?> { cont ->
@@ -325,6 +284,20 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
                 cont.invokeOnCancellation { dialog.dismiss() }
             }
+        }
+    }
+
+    suspend fun setUpdateLog(text: String?) {
+        withContext(Dispatchers.Main) { binding.updateLog = text }
+    }
+
+    suspend fun showUpdateLogDialog(log: String) {
+        withContext(Dispatchers.Main) {
+            MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.orion_menu_log)
+                .setMessage(log.ifEmpty { context.getString(R.string.orion_log_empty) })
+                .setPositiveButton(R.string.ok) { _, _ -> }
+                .show()
         }
     }
 

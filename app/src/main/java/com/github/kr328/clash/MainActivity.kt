@@ -22,6 +22,7 @@ import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.NodeSheet
 import com.github.kr328.clash.design.dialog.requestModelTextInput
 import com.github.kr328.clash.design.util.showExceptionToast
+import com.github.kr328.clash.design.util.localizeError
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
@@ -60,6 +61,7 @@ class MainActivity : BaseActivity<MainDesign>() {
         setContentDesign(design)
 
         design.fetch()
+        design.setUpdateLog(lastUpdateText())
         design.setBackgroundImage(backgroundFile().takeIf { it.exists() })
 
         this@MainActivity.launch {
@@ -174,6 +176,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                                         ToastDuration.Short
                                     )
                                 }
+                                4 -> design.showUpdateLogDialog(airportStore.readUpdateLog())
                                 else -> Unit
                             }
                         }
@@ -476,11 +479,15 @@ class MainActivity : BaseActivity<MainDesign>() {
             }
 
             airportStore.lastAuto = now
+            airportStore.appendUpdateLog("自动更新成功")
+            design.setUpdateLog(lastUpdateText())
 
             fetch()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            airportStore.appendUpdateLog("自动更新失败：" + localizeError(e.message))
+            design.setUpdateLog(lastUpdateText())
             showToast(DesignR.string.orion_auto_failed, ToastDuration.Long)
         }
     }
@@ -508,19 +515,55 @@ class MainActivity : BaseActivity<MainDesign>() {
                 AirportClient.fetchSubscribeUrl(panel, email, pwd)
             }
 
+            showToast(DesignR.string.orion_updating_sub, ToastDuration.Short)
+
             applySubscribeLink(link)
 
             airportStore.lastAuto = System.currentTimeMillis()
 
-            showToast(DesignR.string.orion_link_updated, ToastDuration.Short)
+            val nodes = countNodes()
+            val msg = if (nodes > 0) getString(DesignR.string.orion_updated_nodes, nodes)
+                else getString(DesignR.string.orion_link_updated)
+            airportStore.appendUpdateLog(msg)
+            setUpdateLog(lastUpdateText())
+            showToast(msg, ToastDuration.Long)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            showExceptionToast(e)
+            val reason = localizeError(e.message)
+            airportStore.appendUpdateLog("一键更新失败：" + reason)
+            setUpdateLog(lastUpdateText())
+            showToast(getString(DesignR.string.orion_update_failed_reason, reason), ToastDuration.Long)
         } finally {
             setRefreshing(false)
             fetch()
         }
+    }
+
+    private fun lastUpdateText(): String? {
+        val first = airportStore.readUpdateLog().lines().firstOrNull() ?: return null
+        return getString(DesignR.string.orion_last_update, first)
+    }
+
+    private suspend fun countNodes(): Int = try {
+        val active = withProfile { queryActive() } ?: return 0
+        val config = File(filesDir, "imported/" + active.uuid + "/config.yaml")
+        if (!config.exists()) 0 else {
+            var inProxies = false
+            var count = 0
+            config.forEachLine { line ->
+                when {
+                    line.startsWith("proxies:") -> inProxies = true
+                    inProxies && line.isNotBlank() && !line[0].isWhitespace() &&
+                        !line.startsWith("-") -> inProxies = false
+                    inProxies && line.trimStart().startsWith("- name:") -> count++
+                    inProxies && line.trimStart().startsWith("- {") -> count++
+                }
+            }
+            count
+        }
+    } catch (e: Exception) {
+        0
     }
 
     private suspend fun applySubscribeLink(link: String) {

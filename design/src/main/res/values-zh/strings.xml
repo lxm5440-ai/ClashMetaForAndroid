@@ -335,4 +335,12 @@
     <string name="orion_auto_enabled">已开启每天自动更新</string>
     <string name="orion_auto_disabled">已关闭每天自动更新</string>
     <string name="orion_auto_failed">自动更新失败，可以手动点一键更新</string>
+    <string name="orion_start">启动</string>
+    <string name="orion_stop">停止</string>
+    <string name="orion_menu_log">查看更新日志</string>
+    <string name="orion_log_empty">暂无更新记录</string>
+    <string name="orion_updating_sub">登录成功，正在更新订阅…</string>
+    <string name="orion_updated_nodes">订阅更新成功，共 %1$d 个节点</string>
+    <string name="orion_update_failed_reason">订阅更新失败：%1$s</string>
+    <string name="orion_last_update">上次更新：%1$s</string>
 </resources>

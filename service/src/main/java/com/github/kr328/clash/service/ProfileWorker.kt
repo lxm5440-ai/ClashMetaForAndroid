@@ -202,6 +202,18 @@ class ProfileWorker : BaseService() {
         0
     }
 
+    private fun appendLog(message: String) {
+        try {
+            val prefs = getSharedPreferences("airport_account", MODE_PRIVATE)
+            val time = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault())
+                .format(java.util.Date())
+            val old = prefs.getString("update_log", "") ?: ""
+            val lines = (listOf("[$time] $message") + old.lines().filter { it.isNotBlank() }).take(30)
+            prefs.edit().putString("update_log", lines.joinToString("\n")).apply()
+        } catch (e: Exception) {
+        }
+    }
+
     private fun completed(uuid: UUID, name: String) {
         val id = UndefinedIds.next()
 
@@ -220,6 +232,7 @@ class ProfileWorker : BaseService() {
         NotificationManagerCompat.from(this)
             .notify(id, notification)
 
+        appendLog("自动更新成功：" + text)
         sendProfileUpdateCompleted(uuid)
     }
 
@@ -239,6 +252,7 @@ class ProfileWorker : BaseService() {
         NotificationManagerCompat.from(this)
             .notify(id, notification)
 
+        appendLog("自动更新失败：" + content)
         sendProfileUpdateFailed(uuid, reason)
     }
 
