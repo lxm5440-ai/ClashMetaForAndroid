@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/dlclark/regexp2"
@@ -25,6 +26,7 @@ var processors = []processor{
 	patchTun,
 	patchListeners,
 	patchProviders,
+	patchAutoSelectOnlySGJPUS,
 	validConfig,
 }
 
@@ -130,6 +132,178 @@ func validConfig(cfg *config.RawConfig, _ string) error {
 	if _, err := regexp2.Compile(cfg.ClashForAndroid.UiSubtitlePattern, 0); err != nil {
 		return fmt.Errorf("compile ui-subtitle-pattern: %s", err.Error())
 	}
+
+	return nil
+}
+
+// 自动优选：只许新加坡 / 日本 / 美国，其他地区连临时兜底都不行。
+// 做法在加载配置时强制改写（订阅怎么更新都生效，override 也绕不过）：
+//  1. 新建 url-test 组「自动优选·新日美」，每 120 秒测一轮延迟，
+//     选延迟最低的；当前节点失效或比最快慢 30ms 以上就自动切走。
+//  2. 订阅里写死的节点只保留新/日/美，其余节点直接删掉，
+//     全局模式里也选不到其他地区；有新/日/美写死节点时连
+//     proxy-providers 一起删，防止 provider 里混入其他地区。
+//  3. 没有写死节点、只有 provider 时，用 filter 只收新/日/美，
+//     并关掉 provider 自带测速（不去连其他地区节点测延迟）。
+//  4. 其他所有代理组一律改成只指向自动优选组（纯直连/拒绝组除外），
+//     规则里直达某个其他地区节点的也改到自动优选组。
+//  5. 自动优选组为空（新/日/美全没了）时 empty-fallback=REJECT，
+//     宁可打不开，也绝不临时串到其他地区或悄悄直连。
+const autoSelectGroupName = "自动优选·新日美"
+
+var (
+	autoSelectIncludePattern = `(?i)(新加坡|狮城|Singapore|🇸🇬|(^|[^A-Za-z])SG([^A-Za-z]|$)|日本|东京|大阪|Japan|Tokyo|Osaka|🇯🇵|(^|[^A-Za-z])JP([^A-Za-z]|$)|美国|洛杉矶|纽约|西雅图|硅谷|达拉斯|芝加哥|休斯顿|凤凰城|拉斯维加斯|波特兰|丹佛|迈阿密|亚特兰大|United States|America|🇺🇸|(^|[^A-Za-z])USA?([^A-Za-z]|$))`
+	autoSelectExcludePattern = `(?i)(剩余|流量|到期|过期|官网|订阅|套餐|重置|Traffic|Expire|香港|台湾|韩国|英国|德国|法国|荷兰|加拿大|澳大利亚|印度|泰国|越南|马来西亚|印度尼西亚|菲律宾|俄罗斯|土耳其|巴西|阿根廷|Hong ?Kong|Taiwan|Korea|London|Frankfurt|Canada|Australia)`
+	autoSelectIncludeRegexp  = regexp.MustCompile(autoSelectIncludePattern)
+	autoSelectExcludeRegexp  = regexp.MustCompile(autoSelectExcludePattern)
+)
+
+func isAutoSelectNode(name string) bool {
+	return autoSelectIncludeRegexp.MatchString(name) &&
+		!autoSelectExcludeRegexp.MatchString(name)
+}
+
+func autoSelectStringList(value any) []string {
+	switch list := value.(type) {
+	case []string:
+		return list
+	case []any:
+		result := make([]string, 0, len(list))
+		for _, item := range list {
+			if text, ok := item.(string); ok {
+				result = append(result, text)
+			}
+		}
+		return result
+	default:
+		return nil
+	}
+}
+
+func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
+	matchedNames := make([]string, 0)
+	keptProxies := make([]map[string]any, 0, len(cfg.Proxy))
+	removedNames := make(map[string]bool)
+
+	for _, proxy := range cfg.Proxy {
+		name, _ := proxy["name"].(string)
+		if name != "" && isAutoSelectNode(name) {
+			// 去掉链式前置代理，防止借其他地区中转出去。
+			delete(proxy, "dialer-proxy")
+			delete(proxy, "dialer-proxy-group")
+			matchedNames = append(matchedNames, name)
+			keptProxies = append(keptProxies, proxy)
+		} else if name != "" {
+			removedNames[name] = true
+		}
+	}
+	cfg.Proxy = keptProxies
+
+	autoGroup := map[string]any{
+		"name":            autoSelectGroupName,
+		"type":            "url-test",
+		"url":             "http://www.gstatic.com/generate_204",
+		"interval":        120,
+		"tolerance":       30,
+		"timeout":         3000,
+		"max-failed-times": 1,
+		"lazy":            false,
+		"empty-fallback":  "REJECT",
+	}
+
+	if len(matchedNames) > 0 {
+		autoGroup["proxies"] = matchedNames
+		// 已有写死的新/日/美节点：provider 里可能混着其他地区，
+		// 直接删掉 provider，保证任何模式下都连不到其他地区。
+		cfg.ProxyProvider = map[string]map[string]any{}
+	} else {
+		// 只有 provider 型订阅：按名字过滤，只收新/日/美。
+		autoGroup["include-all-providers"] = true
+		autoGroup["filter"] = autoSelectIncludePattern
+		autoGroup["exclude-filter"] = autoSelectExcludePattern
+
+		for _, provider := range cfg.ProxyProvider {
+			// 关掉 provider 自带测速，不去连其他地区节点。
+			if healthCheck, ok := provider["health-check"].(map[string]any); ok {
+				healthCheck["enable"] = false
+			}
+			if override, ok := provider["override"].(map[string]any); ok {
+				delete(override, "dialer-proxy")
+				delete(override, "dialer-proxy-group")
+			}
+			if via, ok := provider["proxy"].(string); ok && removedNames[via] {
+				provider["proxy"] = autoSelectGroupName
+			}
+		}
+	}
+
+	builtinOnly := map[string]bool{
+		"DIRECT": true, "REJECT": true, "REJECT-DROP": true,
+		"PASS": true, "COMPATIBLE": true,
+	}
+
+	groups := make([]map[string]any, 0, len(cfg.ProxyGroup)+1)
+	groups = append(groups, autoGroup)
+
+	for _, group := range cfg.ProxyGroup {
+		name, _ := group["name"].(string)
+		if name == autoSelectGroupName {
+			continue
+		}
+
+		members := autoSelectStringList(group["proxies"])
+		onlyBuiltin := len(members) > 0
+		for _, member := range members {
+			if !builtinOnly[member] {
+				onlyBuiltin = false
+				break
+			}
+		}
+		_, hasUse := group["use"]
+		if onlyBuiltin && !hasUse &&
+			group["include-all"] != true &&
+			group["include-all-proxies"] != true &&
+			group["include-all-providers"] != true {
+			groups = append(groups, group)
+			continue
+		}
+
+		// 其余组全部只指向自动优选组，不留任何其他地区入口。
+		group["type"] = "select"
+		group["proxies"] = []string{autoSelectGroupName}
+		group["empty-fallback"] = "REJECT"
+		for _, key := range []string{
+			"use", "include-all", "include-all-proxies",
+			"include-all-providers", "filter", "exclude-filter",
+			"exclude-type", "url", "interval", "tolerance",
+			"timeout", "lazy", "max-failed-times",
+		} {
+			delete(group, key)
+		}
+		groups = append(groups, group)
+	}
+	cfg.ProxyGroup = groups
+
+	// 规则里直达已删节点的，改到自动优选组。
+	for i, rule := range cfg.Rule {
+		parts := strings.Split(rule, ",")
+		changed := false
+		for j := 1; j < len(parts); j++ {
+			if removedNames[strings.TrimSpace(parts[j])] {
+				parts[j] = autoSelectGroupName
+				changed = true
+			}
+		}
+		if changed {
+			cfg.Rule[i] = strings.Join(parts, ",")
+		}
+	}
+	if len(cfg.Rule) == 0 {
+		cfg.Rule = []string{"MATCH," + autoSelectGroupName}
+	}
+
+	log.Infoln("auto-select only SG/JP/US: %d explicit nodes, %d removed",
+		len(matchedNames), len(removedNames))
 
 	return nil
 }
