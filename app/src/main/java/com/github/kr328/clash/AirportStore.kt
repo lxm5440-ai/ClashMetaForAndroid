@@ -32,6 +32,31 @@ class AirportStore(context: Context) {
             prefs.edit().putString("site_url", value).apply()
         }
 
+    /** Each profile (config) binds its own airport website + display name. */
+    fun siteFor(profileKey: String): String {
+        val own = prefs.getString("site_" + profileKey, null)
+        if (own != null) return own
+
+        // One-time migration: the old single site belongs to the first profile seen.
+        val legacy = siteUrl
+        if (legacy.isNotEmpty()) {
+            prefs.edit().putString("site_" + profileKey, legacy).remove("site_url").apply()
+            return legacy
+        }
+        return ""
+    }
+
+    fun setSiteFor(profileKey: String, url: String) {
+        prefs.edit().putString("site_" + profileKey, url).apply()
+    }
+
+    fun siteNameFor(profileKey: String): String =
+        prefs.getString("site_name_" + profileKey, "") ?: ""
+
+    fun setSiteNameFor(profileKey: String, name: String) {
+        prefs.edit().putString("site_name_" + profileKey, name).apply()
+    }
+
     var email: String
         get() = prefs.getString("email", "") ?: ""
         set(value) {

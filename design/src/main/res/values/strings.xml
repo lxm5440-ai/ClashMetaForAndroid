@@ -452,4 +452,11 @@
     <string name="orion_quick">Quick actions</string>
     <string name="orion_sub_auto">Subscription &amp; auto update</string>
     <string name="orion_logs">Logs</string>
+    <string name="orion_auto_on">Auto best · ON</string>
+    <string name="orion_auto_off">Manual lock · OFF</string>
+    <string name="orion_swipe_node_hint">Swipe this card to switch node, tap to pick</string>
+    <string name="orion_airport_site_name">Edit name</string>
+    <string name="orion_airport_name_hint">Airport name</string>
+    <string name="orion_airport_name_saved">Airport name saved</string>
+    <string name="orion_manual_locked">Current node locked manually</string>
 </resources>

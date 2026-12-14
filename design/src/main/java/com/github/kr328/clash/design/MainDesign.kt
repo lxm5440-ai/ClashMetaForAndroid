@@ -56,6 +56,9 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         EditLink,
         RestoreAuto,
         OpenAirportSite,
+        ToggleAuto,
+        PrevNode,
+        NextNode,
     }
 
     private val binding = DesignMainBinding
@@ -86,6 +89,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     suspend fun setNodeMode(auto: Boolean?) {
         withContext(Dispatchers.Main) {
+            binding.autoNode = auto == true
             binding.nodeModeText = when (auto) {
                 true -> context.getString(R.string.orion_auto_mode)
                 false -> context.getString(R.string.orion_manual_mode)
@@ -94,9 +98,10 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
-    suspend fun setAirportSite(url: String?) {
+    suspend fun setAirportSite(url: String?, name: String? = null) {
         withContext(Dispatchers.Main) {
             binding.airportSiteText = url?.takeIf { it.isNotEmpty() }
+            binding.airportNameText = name?.takeIf { it.isNotEmpty() }
         }
     }
 
@@ -105,6 +110,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             val items = arrayOf(
                 context.getString(R.string.orion_airport_site_open),
                 context.getString(R.string.orion_airport_site_edit),
+                context.getString(R.string.orion_airport_site_name),
                 context.getString(R.string.orion_airport_site_clear)
             )
             suspendCancellableCoroutine<Int?> { cont ->
@@ -501,34 +507,42 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         binding.daysColor = ContextCompat.getColor(context, R.color.orion_title)
 
         val slop = context.resources.displayMetrics.density * 40
-        var swiped = false
-        val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent): Boolean = true
 
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-                val dx = e2.x - (e1?.x ?: e2.x)
-                val dy = e2.y - (e1?.y ?: e2.y)
+        fun swipeOn(view: View, prev: Request, next: Request) {
+            var swiped = false
+            val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean = true
 
-                if (abs(dx) > slop && abs(dx) > abs(dy) * 1.5f && abs(velocityX) > 400f) {
-                    swiped = true
-                    request(if (dx < 0) Request.NextProfile else Request.PrevProfile)
-                    return true
+                override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                    val dx = e2.x - (e1?.x ?: e2.x)
+                    val dy = e2.y - (e1?.y ?: e2.y)
+
+                    if (abs(dx) > slop && abs(dx) > abs(dy) * 1.5f && abs(velocityX) > 400f) {
+                        swiped = true
+                        request(if (dx < 0) next else prev)
+                        return true
+                    }
+
+                    return false
                 }
+            })
+            view.setOnTouchListener { v, event ->
+                detector.onTouchEvent(event)
 
-                return false
-            }
-        })
-        binding.subCard.setOnTouchListener { v, event ->
-            detector.onTouchEvent(event)
-
-            if (swiped && event.actionMasked == MotionEvent.ACTION_UP) {
-                swiped = false
-                v.isPressed = false
-                true
-            } else {
-                false
+                if (swiped && event.actionMasked == MotionEvent.ACTION_UP) {
+                    swiped = false
+                    v.isPressed = false
+                    true
+                } else {
+                    false
+                }
             }
         }
+
+        // Subscription card: swipe switches profile (and its airport site).
+        swipeOn(binding.subCard, Request.PrevProfile, Request.NextProfile)
+        // Proxy/node card: swipe switches node manually.
+        swipeOn(binding.proxyCard, Request.PrevNode, Request.NextNode)
 
         binding.colorClashStarted = context.resolveThemedColor(com.google.android.material.R.attr.colorPrimary)
         binding.colorClashStopped = context.resolveThemedColor(R.attr.colorClashStopped)
