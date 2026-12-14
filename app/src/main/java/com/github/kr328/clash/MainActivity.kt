@@ -358,7 +358,7 @@ class MainActivity : BaseActivity<MainDesign>() {
             activeProfileName = active?.name
             setAirportSite(
                 airportStore.siteFor(activeProfileKey),
-                airportStore.siteNameFor(activeProfileKey).ifEmpty { active?.name }
+                airportStore.siteNameFor(activeProfileKey).ifEmpty { active?.name ?: "" }
             )
             setProfileName(active?.name)
             val imported = queryAll().filter { p -> p.imported }
@@ -504,7 +504,7 @@ class MainActivity : BaseActivity<MainDesign>() {
     private suspend fun MainDesign.refreshAirportSite() {
         setAirportSite(
             airportStore.siteFor(activeProfileKey),
-            airportStore.siteNameFor(activeProfileKey).ifEmpty { activeProfileName }
+            airportStore.siteNameFor(activeProfileKey).ifEmpty { activeProfileName ?: "" }
         )
     }
 
