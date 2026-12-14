@@ -15,14 +15,15 @@
         android:pathData="M54,36 C68,36 79,46 79,59 C79,73 68,83 54,83 C40,83 29,73 29,59 C29,46 40,36 54,36 Z" />
     <path
         android:fillColor="#5E5490"
-        android:pathData="M43,57 m-3.2,0 a3.2,4.2 0 1,0 6.4,0 a3.2,4.2 0 1,0 -6.4,0" />
+        android:pathData="M43,52.8 C44.8,52.8 46.2,54.7 46.2,57 C46.2,59.3 44.8,61.2 43,61.2 C41.2,61.2 39.8,59.3 39.8,57 C39.8,54.7 41.2,52.8 43,52.8 Z" />
     <path
         android:fillColor="#5E5490"
-        android:pathData="M65,57 m-3.2,0 a3.2,4.2 0 1,0 6.4,0 a3.2,4.2 0 1,0 -6.4,0" />
+        android:pathData="M65,52.8 C66.8,52.8 68.2,54.7 68.2,57 C68.2,59.3 66.8,61.2 65,61.2 C63.2,61.2 61.8,59.3 61.8,57 C61.8,54.7 63.2,52.8 65,52.8 Z" />
     <path
         android:fillColor="#C98BA6"
         android:pathData="M50,66 L58,66 L54,70 Z" />
     <path
+        android:fillColor="#00000000"
         android:strokeColor="#5E5490"
         android:strokeWidth="1.8"
         android:strokeLineCap="round"
