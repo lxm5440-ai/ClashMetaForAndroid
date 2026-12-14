@@ -416,8 +416,8 @@ class MainActivity : BaseActivity<MainDesign>() {
                 Triple(rootGroup, text, rootNow)
             }
 
-            if (result.second != null) {
-                lastLeafNode = result.second.substringBefore(" · ")
+            result.second?.let { nodeText ->
+                lastLeafNode = nodeText.substringBefore(" · ")
             }
             setCurrentNode(result.second)
             setNodeMode(
