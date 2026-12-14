@@ -235,6 +235,13 @@ gradle.buildFinished {
             sb.append(e.message ?: e.javaClass.name).append(" | ")
             e = e.cause
         }
-        println("::error::BUILDFAIL " + sb.toString().replace("\n", " ").take(1500))
+        val sw = java.io.StringWriter()
+        f.printStackTrace(java.io.PrintWriter(sw))
+        val trace = sw.toString().replace("\n", " ")
+        var i = 0
+        while (i < trace.length && i < 6000) {
+            println("::error::BUILDFAIL " + trace.substring(i, minOf(i + 1400, trace.length)))
+            i += 1400
+        }
     }
 }
