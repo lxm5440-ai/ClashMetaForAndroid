@@ -1,8 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">
-    <string name="launch_name_meta">Clash Meta</string>
-    <string name="launch_name_alpha">Clash Meta Alpha</string>
-    <string name="application_name_meta">Clash Meta for Android</string>
-    <string name="application_name_alpha">Clash Meta for Android Alpha</string>
+    <string name="launch_name_meta">Clash</string>
+    <string name="launch_name_alpha">Clash</string>
+    <string name="application_name_meta">Clash</string>
+    <string name="application_name_alpha">Clash</string>
 
     <string name="stopped">Stopped</string>
     <string name="tap_to_start">Tap to start</string>
@@ -226,7 +226,7 @@
     <string name="import_from_clipboard">Import from Clipboard</string>
     <string name="export_to_clipboard">Export to Clipboard</string>
 
-    <string name="clash_meta_for_android">Clash Meta for Android</string>
+    <string name="clash_meta_for_android">Clash</string>
 
     <string name="document">Document</string>
     <string name="feedback">Feedback</string>
@@ -393,7 +393,7 @@
     <string name="orion_forever">No expiry</string>
     <string name="orion_add_profile">Add a profile first</string>
     <string name="orion_day_unit">%1$d d</string>
-    <string name="orion_title">Clash Meta</string>
+    <string name="orion_title">Clash</string>
     <string name="orion_refresh_started">Updating subscription…</string>
     <string name="orion_refresh_ok">Subscription updated</string>
     <string name="orion_refresh_fail">Update failed, check network</string>
