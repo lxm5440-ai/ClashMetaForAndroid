@@ -434,4 +434,22 @@
     <string name="orion_updated_nodes">Subscription updated, %1$d nodes</string>
     <string name="orion_update_failed_reason">Update failed: %1$s</string>
     <string name="orion_last_update">Last update: %1$s</string>
+    <string name="orion_node_select">Node selection</string>
+    <string name="orion_auto_mode">Auto</string>
+    <string name="orion_manual_mode">Manual</string>
+    <string name="orion_manual_switch">Switch node manually</string>
+    <string name="orion_restore_auto">Restore auto</string>
+    <string name="orion_restored_auto">Auto selection restored</string>
+    <string name="orion_airport_site">Airport website</string>
+    <string name="orion_airport_site_none">Not set, tap to add</string>
+    <string name="orion_airport_site_open">Open website</string>
+    <string name="orion_airport_site_edit">Edit URL</string>
+    <string name="orion_airport_site_clear">Clear URL</string>
+    <string name="orion_airport_site_saved">Airport website saved</string>
+    <string name="orion_airport_site_cleared">Airport website cleared</string>
+    <string name="orion_airport_site_hint">Airport URL, e.g. https://xxx.com</string>
+    <string name="orion_airport_site_prompt">Set %1$s as the airport website shortcut?</string>
+    <string name="orion_quick">Quick actions</string>
+    <string name="orion_sub_auto">Subscription &amp; auto update</string>
+    <string name="orion_logs">Logs</string>
 </resources>

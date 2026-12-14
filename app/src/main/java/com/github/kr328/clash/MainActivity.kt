@@ -180,6 +180,27 @@ class MainActivity : BaseActivity<MainDesign>() {
                                 else -> Unit
                             }
                         }
+                        MainDesign.Request.RestoreAuto -> {
+                            if (clashRunning) {
+                                try {
+                                    withClash {
+                                        patchSelector(
+                                            "节点选择·新日美（自动/手动）",
+                                            "自动优选·新日美（点此恢复自动）"
+                                        )
+                                    }
+                                    design.showToast(DesignR.string.orion_restored_auto, ToastDuration.Short)
+                                    design.fetchCurrentNode()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    design.showExceptionToast(e)
+                                }
+                            } else {
+                                design.showToast(DesignR.string.tap_to_start, ToastDuration.Short)
+                            }
+                        }
+                        MainDesign.Request.OpenAirportSite -> design.openAirportSite()
                         MainDesign.Request.OpenProfiles ->
                             startActivity(ProfilesActivity::class.intent)
                         MainDesign.Request.OpenProviders ->
@@ -278,6 +299,7 @@ class MainActivity : BaseActivity<MainDesign>() {
         setHasProviders(providers.isNotEmpty())
 
         fetchCurrentNode()
+        setAirportSite(airportStore.siteUrl)
 
         withProfile {
             val active = queryActive()
@@ -299,22 +321,27 @@ class MainActivity : BaseActivity<MainDesign>() {
             healthChecked = false
             lastTotal = -1L
             setCurrentNode(null)
+            setNodeMode(null)
             return
         }
 
         try {
             val result = withClash {
                 val names = queryProxyGroupNames(false)
-                var groupName = names.firstOrNull() ?: return@withClash Pair("", null as String?)
+                var groupName = names.firstOrNull() ?: return@withClash Triple("", null as String?, "")
                 var title = ""
                 var delayMs = 0
                 var rootGroup = groupName
+                var rootNow = ""
 
                 for (i in 0 until 5) {
                     val group = queryProxyGroup(groupName, ProxySort.Default)
                     val picked = group.proxies.firstOrNull { it.name == group.now }
 
-                    if (i == 0) rootGroup = groupName
+                    if (i == 0) {
+                        rootGroup = groupName
+                        rootNow = group.now
+                    }
                     title = picked?.title ?: group.now
                     delayMs = picked?.delay ?: 0
 
@@ -329,10 +356,17 @@ class MainActivity : BaseActivity<MainDesign>() {
                 else if (delayMs > 0) "$title · ${delayMs}ms"
                 else title
 
-                Pair(rootGroup, text)
+                Triple(rootGroup, text, rootNow)
             }
 
             setCurrentNode(result.second)
+            setNodeMode(
+                when {
+                    result.third.startsWith("自动优选") -> true
+                    result.first.startsWith("节点选择") && result.third.isNotEmpty() -> false
+                    else -> null
+                }
+            )
 
             if (!healthChecked && result.first.isNotEmpty()) {
                 healthChecked = true
@@ -373,6 +407,64 @@ class MainActivity : BaseActivity<MainDesign>() {
         }
     }
 
+
+    private suspend fun MainDesign.maybePromptAirportSite(link: String) {
+        if (airportStore.siteUrl.isNotEmpty()) return
+        val host = try {
+            android.net.Uri.parse(link).host
+        } catch (e: Exception) {
+            null
+        } ?: return
+        if (showConfirmAirportSite(host)) {
+            airportStore.siteUrl = "https://" + host
+            setAirportSite(airportStore.siteUrl)
+            showToast(DesignR.string.orion_airport_site_saved, ToastDuration.Short)
+        }
+    }
+
+    private suspend fun MainDesign.editAirportSite() {
+        val picked = requestModelTextInput(
+            initial = airportStore.siteUrl,
+            title = getString(DesignR.string.orion_airport_site),
+            reset = getString(DesignR.string.orion_paste_clipboard),
+            hint = getString(DesignR.string.orion_airport_site_hint),
+            error = getString(DesignR.string.invalid_url),
+            validator = { text -> isHttpLink(text.trim()) }
+        )
+        val url: String? = if (picked == null) readClipboardLink() else picked.trim()
+        if (url == null) {
+            showToast(DesignR.string.invalid_url, ToastDuration.Short)
+        } else {
+            airportStore.siteUrl = url
+            setAirportSite(url)
+            showToast(DesignR.string.orion_airport_site_saved, ToastDuration.Short)
+        }
+    }
+
+    private suspend fun MainDesign.openAirportSite() {
+        val url = airportStore.siteUrl
+        if (url.isEmpty()) {
+            editAirportSite()
+            return
+        }
+        when (showAirportSiteMenu()) {
+            0 -> {
+                // In-app page keeps cookies, so the airport stays logged in.
+                startActivity(
+                    Intent(this@MainActivity, AirportWebActivity::class.java)
+                        .putExtra(AirportWebActivity.EXTRA_URL, url)
+                )
+            }
+            1 -> editAirportSite()
+            2 -> {
+                airportStore.siteUrl = ""
+                setAirportSite(null)
+                showToast(DesignR.string.orion_airport_site_cleared, ToastDuration.Short)
+            }
+            else -> Unit
+        }
+    }
+
     private suspend fun MainDesign.manualEditLink() {
         val active = withProfile { queryActive() }
 
@@ -398,6 +490,7 @@ class MainActivity : BaseActivity<MainDesign>() {
 
             try {
                 applySubscribeLink(link)
+                maybePromptAirportSite(link)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

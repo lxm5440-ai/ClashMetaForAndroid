@@ -72,6 +72,11 @@
         </activity-alias>
 
         <activity
+            android:name=".AirportWebActivity"
+            android:exported="false"
+            android:label="机场官网" />
+
+        <activity
             android:name=".ExternalControlActivity"
             android:excludeFromRecents="true"
             android:exported="true"

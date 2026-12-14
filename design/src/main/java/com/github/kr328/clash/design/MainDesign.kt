@@ -54,6 +54,8 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         PrevProfile,
         NextProfile,
         EditLink,
+        RestoreAuto,
+        OpenAirportSite,
     }
 
     private val binding = DesignMainBinding
@@ -79,6 +81,62 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     suspend fun setCurrentNode(text: String?) {
         withContext(Dispatchers.Main) {
             binding.currentNode = text
+        }
+    }
+
+    suspend fun setNodeMode(auto: Boolean?) {
+        withContext(Dispatchers.Main) {
+            binding.nodeModeText = when (auto) {
+                true -> context.getString(R.string.orion_auto_mode)
+                false -> context.getString(R.string.orion_manual_mode)
+                null -> null
+            }
+        }
+    }
+
+    suspend fun setAirportSite(url: String?) {
+        withContext(Dispatchers.Main) {
+            binding.airportSiteText = url?.takeIf { it.isNotEmpty() }
+        }
+    }
+
+    suspend fun showAirportSiteMenu(): Int? {
+        return withContext(Dispatchers.Main) {
+            val items = arrayOf(
+                context.getString(R.string.orion_airport_site_open),
+                context.getString(R.string.orion_airport_site_edit),
+                context.getString(R.string.orion_airport_site_clear)
+            )
+            suspendCancellableCoroutine<Int?> { cont ->
+                val dialog = MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.orion_airport_site)
+                    .setItems(items) { d, which ->
+                        if (cont.isActive) cont.resume(which)
+                        d.dismiss()
+                    }
+                    .setOnCancelListener { if (cont.isActive) cont.resume(null) }
+                    .show()
+                cont.invokeOnCancellation { dialog.dismiss() }
+            }
+        }
+    }
+
+    suspend fun showConfirmAirportSite(host: String): Boolean {
+        return withContext(Dispatchers.Main) {
+            suspendCancellableCoroutine<Boolean> { cont ->
+                val dialog = MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.orion_airport_site)
+                    .setMessage(context.getString(R.string.orion_airport_site_prompt, host))
+                    .setPositiveButton(R.string.ok) { _, _ ->
+                        if (cont.isActive) cont.resume(true)
+                    }
+                    .setNegativeButton(R.string.cancel) { _, _ ->
+                        if (cont.isActive) cont.resume(false)
+                    }
+                    .setOnCancelListener { if (cont.isActive) cont.resume(false) }
+                    .show()
+                cont.invokeOnCancellation { dialog.dismiss() }
+            }
         }
     }
 

@@ -25,6 +25,13 @@ class AirportStore(context: Context) {
             prefs.edit().putString("url", value).apply()
         }
 
+    /** Airport website shortcut, filled by the user, stored only on this phone. */
+    var siteUrl: String
+        get() = prefs.getString("site_url", "") ?: ""
+        set(value) {
+            prefs.edit().putString("site_url", value).apply()
+        }
+
     var email: String
         get() = prefs.getString("email", "") ?: ""
         set(value) {
@@ -57,6 +64,10 @@ class AirportStore(context: Context) {
 
     fun savePassword(plain: String) {
         prefs.edit().putString("pwd", encrypt(plain)).apply()
+    }
+
+    fun clearPassword() {
+        prefs.edit().remove("pwd").apply()
     }
 
     fun readPassword(): String? {

@@ -145,11 +145,17 @@ func validConfig(cfg *config.RawConfig, _ string) error {
 //     proxy-providers 一起删，防止 provider 里混入其他地区。
 //  3. 没有写死节点、只有 provider 时，用 filter 只收新/日/美，
 //     并关掉 provider 自带测速（不去连其他地区节点测延迟）。
-//  4. 其他所有代理组一律改成只指向自动优选组（纯直连/拒绝组除外），
-//     规则里直达某个其他地区节点的也改到自动优选组。
-//  5. 自动优选组为空（新/日/美全没了）时 empty-fallback=REJECT，
+//  4. 最上面加 select 组「节点选择·新日美（自动/手动）」：第一项是
+//     自动优选组（默认选中），后面是全部新/日/美节点。用户点某个
+//     节点即手动锁定，自动测速不会抢回；点回第一项即恢复自动。
+//     手动选择只在本次运行有效，重启/重载配置后回到自动优选
+//     （patchProfile 里 StoreSelected=false）。
+//  5. 其他所有代理组一律改成只指向节点选择组（纯直连/拒绝组除外），
+//     规则里直达某个其他地区节点的也改到节点选择组。
+//  6. 自动优选组为空（新/日/美全没了）时 empty-fallback=REJECT，
 //     宁可打不开，也绝不临时串到其他地区或悄悄直连。
-const autoSelectGroupName = "自动优选·新日美"
+const autoSelectGroupName = "自动优选·新日美（点此恢复自动）"
+const manualSelectGroupName = "节点选择·新日美（自动/手动）"
 
 var (
 	autoSelectIncludePattern = `(?i)(新加坡|狮城|Singapore|🇸🇬|(^|[^A-Za-z])SG([^A-Za-z]|$)|日本|东京|大阪|Japan|Tokyo|Osaka|🇯🇵|(^|[^A-Za-z])JP([^A-Za-z]|$)|美国|洛杉矶|纽约|西雅图|硅谷|达拉斯|芝加哥|休斯顿|凤凰城|拉斯维加斯|波特兰|丹佛|迈阿密|亚特兰大|United States|America|🇺🇸|(^|[^A-Za-z])USA?([^A-Za-z]|$))`
@@ -237,17 +243,36 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 		}
 	}
 
+	// 节点选择组：默认选自动优选（第一项），手动点节点即锁定手动，
+	// 自动逻辑只在自动优选组内部测速切换，抢不回手动选择。
+	selectGroup := map[string]any{
+		"name":           manualSelectGroupName,
+		"type":           "select",
+		"empty-fallback": "REJECT",
+	}
+	if len(matchedNames) > 0 {
+		members := make([]string, 0, len(matchedNames)+1)
+		members = append(members, autoSelectGroupName)
+		members = append(members, matchedNames...)
+		selectGroup["proxies"] = members
+	} else {
+		selectGroup["proxies"] = []string{autoSelectGroupName}
+		selectGroup["include-all-providers"] = true
+		selectGroup["filter"] = autoSelectIncludePattern
+		selectGroup["exclude-filter"] = autoSelectExcludePattern
+	}
+
 	builtinOnly := map[string]bool{
 		"DIRECT": true, "REJECT": true, "REJECT-DROP": true,
 		"PASS": true, "COMPATIBLE": true,
 	}
 
-	groups := make([]map[string]any, 0, len(cfg.ProxyGroup)+1)
-	groups = append(groups, autoGroup)
+	groups := make([]map[string]any, 0, len(cfg.ProxyGroup)+2)
+	groups = append(groups, selectGroup, autoGroup)
 
 	for _, group := range cfg.ProxyGroup {
 		name, _ := group["name"].(string)
-		if name == autoSelectGroupName {
+		if name == autoSelectGroupName || name == manualSelectGroupName {
 			continue
 		}
 
@@ -268,9 +293,9 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 			continue
 		}
 
-		// 其余组全部只指向自动优选组，不留任何其他地区入口。
+		// 其余组全部只指向节点选择组，不留任何其他地区入口。
 		group["type"] = "select"
-		group["proxies"] = []string{autoSelectGroupName}
+		group["proxies"] = []string{manualSelectGroupName}
 		group["empty-fallback"] = "REJECT"
 		for _, key := range []string{
 			"use", "include-all", "include-all-proxies",
@@ -284,13 +309,13 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 	}
 	cfg.ProxyGroup = groups
 
-	// 规则里直达已删节点的，改到自动优选组。
+	// 规则里直达已删节点的，改到节点选择组。
 	for i, rule := range cfg.Rule {
 		parts := strings.Split(rule, ",")
 		changed := false
 		for j := 1; j < len(parts); j++ {
 			if removedNames[strings.TrimSpace(parts[j])] {
-				parts[j] = autoSelectGroupName
+				parts[j] = manualSelectGroupName
 				changed = true
 			}
 		}
@@ -299,7 +324,7 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 		}
 	}
 	if len(cfg.Rule) == 0 {
-		cfg.Rule = []string{"MATCH," + autoSelectGroupName}
+		cfg.Rule = []string{"MATCH," + manualSelectGroupName}
 	}
 
 	log.Infoln("auto-select only SG/JP/US: %d explicit nodes, %d removed",
