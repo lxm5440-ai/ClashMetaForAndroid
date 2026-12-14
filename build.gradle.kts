@@ -235,6 +235,17 @@ gradle.buildFinished {
             sb.append(e.message ?: e.javaClass.name).append(" | ")
             e = e.cause
         }
+        // Dump kotlin compile error lines from build reports.
+        try {
+            fileTree("app/build").matching { include("**/*.log", "**/*.txt", "**/kotlin/**") }
+                .forEach { f ->
+                    if (f.isFile && f.length() < 2000000) {
+                        f.readLines().filter { it.contains("error:") || it.contains("e: file") }
+                            .take(20).forEach { println("::error::KERR " + it.take(1400)) }
+                    }
+                }
+        } catch (ignored: Exception) {
+        }
         val sw = java.io.StringWriter()
         f.printStackTrace(java.io.PrintWriter(sw))
         val trace = sw.toString().replace("\n", " ")
