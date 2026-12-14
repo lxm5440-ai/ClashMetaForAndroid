@@ -225,3 +225,16 @@ tasks.wrapper {
             .appendText("distributionSha256Sum=$sha256")
     }
 }
+// Surface build failure reason as a GitHub annotation (logs need admin rights).
+gradle.buildFinished {
+    val f = failure
+    if (f != null) {
+        var e: Throwable? = f
+        val sb = StringBuilder()
+        while (e != null) {
+            sb.append(e.message ?: e.javaClass.name).append(" | ")
+            e = e.cause
+        }
+        println("::error::BUILDFAIL " + sb.toString().replace("\n", " ").take(1500))
+    }
+}
