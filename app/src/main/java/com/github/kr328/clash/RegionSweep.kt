@@ -18,7 +18,7 @@ suspend fun regionSweep(context: Context, onProgress: (String) -> Unit = {}) {
     val group = withClash { queryProxyGroup(manualName, ProxySort.Default) }
     val original = group.now
     val candidates = group.proxies
-        .filter { p -> !p.isGroup && NodeRegionChecker.claimed(p.name) in setOf("SG", "JP", "US") }
+        .filter { p -> !p.isGroup && NodeRegionChecker.claimed(p.name) in setOf<String?>("SG", "JP", "US") }
         .take(30)
     candidates.forEachIndexed { i, p ->
         onProgress("识别${i + 1}/${candidates.size}")
