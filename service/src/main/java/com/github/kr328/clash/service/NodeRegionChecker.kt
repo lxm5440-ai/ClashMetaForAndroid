@@ -34,11 +34,19 @@ object NodeRegionChecker {
         }?.first
     }
     fun judge(claim: String?, ipCountries: List<String>, geminiOk: Boolean?, delayMs: Int): Result {
-        val actual = ipCountries.firstOrNull() ?: "?"
+        // 漏判修复(新加坡2标真SG但Google出口广东): 任一源报CN且宣称非CN直接判假;
+        // 判真须至少2源一致等于宣称,单源不再判真;源间不一致判可疑。
+        val actual = when {
+            "CN" in ipCountries -> "CN"
+            else -> ipCountries.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: "?"
+        }
+        val agree = ipCountries.count { it == claim }
         val v = when {
             claim == null || ipCountries.isEmpty() -> Verdict.UNKNOWN
+            claim != "CN" && "CN" in ipCountries -> Verdict.FAKE
+            actual != claim && agree == 0 -> Verdict.FAKE
             ipCountries.distinct().size > 1 -> Verdict.SUSPECT
-            actual != claim -> Verdict.FAKE
+            agree < 2 -> Verdict.SUSPECT
             geminiOk == false -> Verdict.SUSPECT
             claim != "CN" && delayMs in 1..29 -> Verdict.SUSPECT
             else -> Verdict.REAL
@@ -54,12 +62,34 @@ object NodeRegionChecker {
             disconnect(); if (code in 200..399) body else null
         }
     }.getOrNull()
-    /** 当前出口探活（调用前已切到目标节点）。 */
+    /** Google实际出口: google.com被跳到google.com.hk等地区域名说明出口在CN/HK一带。 */
+    private fun googleExitCountry(): String? = runCatching {
+        val c = URL("https://www.google.com/").openConnection() as HttpURLConnection
+        c.connectTimeout = 4000; c.readTimeout = 4000; c.instanceFollowRedirects = false
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+        val loc = c.getHeaderField("Location") ?: ""
+        c.disconnect()
+        when {
+            loc.contains("google.com.hk") -> "CN"
+            loc.contains("google.co.jp") -> "JP"
+            loc.contains("google.com.sg") -> "SG"
+            else -> null
+        }
+    }.getOrNull()
+    /** 当前出口探活（调用前已切到目标节点）。四源: ipinfo/ip.sb/cloudflare/Google跳转。 */
     fun probe(name: String, delayMs: Int): Result {
         val countries = mutableListOf<String>()
         get("https://ipinfo.io/json")?.let { runCatching { JSONObject(it).optString("country") }.getOrNull()?.takeIf { s -> s.isNotBlank() }?.let(countries::add) }
         get("https://api.ip.sb/geoip")?.let { runCatching { JSONObject(it).optString("country_code") }.getOrNull()?.takeIf { s -> s.isNotBlank() }?.let(countries::add) }
-        val gemini = get("https://gemini.google.com")?.let { !it.contains("not available", true) && !it.contains("地区不支持") }
+        get("https://www.cloudflare.com/cdn-cgi/trace")?.let { body ->
+            body.lineSequence().firstOrNull { it.startsWith("loc=") }?.substringAfter("loc=")?.trim()
+                ?.takeIf { it.length == 2 }?.let(countries::add)
+        }
+        googleExitCountry()?.let(countries::add)
+        val gemini = get("https://gemini.google.com")?.let {
+            !it.contains("not available", true) && !it.contains("not supported in your country", true) &&
+                !it.contains("isn't currently supported", true) && !it.contains("不支持此国家") && !it.contains("地区不支持")
+        }
         return judge(claimed(name), countries, gemini, delayMs)
     }
     private fun prefs(c: Context) = c.getSharedPreferences("node_region", Context.MODE_PRIVATE)
@@ -79,7 +109,7 @@ object NodeRegionChecker {
         val verdict = runCatching { Verdict.valueOf(p[0]) }.getOrDefault(Verdict.UNKNOWN)
         // 真节点资格留7天（巡检只测在用节点，没轮到的真节点别一天就掉出自动组）；
         // 假/可疑24小时后可再测。拉黑名单单独存、不过期，不受这里影响。
-        val ttl = if (verdict == Verdict.REAL) 7 * 24 * 3600_000L else 24 * 3600_000L
+        val ttl = 24 * 3600_000L // 真判定也只留24h,防节点换出口后旧真标长期漏判
         if (System.currentTimeMillis() - at > ttl) return null
         return Result(verdict, p[1], at)
     }
