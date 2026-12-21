@@ -238,3 +238,23 @@ gradle.buildFinished {
         println("::error::BUILDFAIL " + sb.toString().replace("\n", " ").take(1500))
     }
 }
+
+// Capture Kotlin compiler error lines into a GitHub annotation (CI logs need admin).
+val kotlinErrors = mutableListOf<String>()
+try {
+    val logging = (gradle as org.gradle.api.internal.GradleInternal).services
+        .get(org.gradle.internal.logging.LoggingManagerInternal::class.java)
+    logging.addOutputEventListener(object : org.gradle.internal.logging.events.OutputEventListener {
+        override fun onOutput(event: org.gradle.internal.logging.events.OutputEvent) {
+            val m = event.toString()
+            if (m.contains("e: ") && kotlinErrors.size < 20) kotlinErrors.add(m.replace("\n", " ").take(400))
+        }
+    })
+} catch (e: Exception) {
+    println("::warning::log capture unavailable: " + e.message)
+}
+gradle.buildFinished {
+    if (failure != null && kotlinErrors.isNotEmpty()) {
+        println("::error::KOTLINERRORS " + kotlinErrors.joinToString(" | ").take(3500))
+    }
+}
