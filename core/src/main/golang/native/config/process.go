@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/dlclark/regexp2"
 
@@ -140,6 +142,8 @@ func validConfig(cfg *config.RawConfig, _ string) error {
 // 做法在加载配置时强制改写（订阅怎么更新都生效，override 也绕不过）：
 //  1. 新建 url-test 组「自动优选·新日美」，每 120 秒测一轮延迟，
 //     选延迟最低的；当前节点失效或比最快慢 30ms 以上就自动切走。
+//     自动组只含真实地区识别为真（REAL）的节点，假/可疑/未测排除
+//     （见 loadRegionVerdicts；从未测过时引导例外保留全部候选）。
 //  2. 订阅里写死的节点只保留新/日/美，其余节点直接删掉，
 //     全局模式里也选不到其他地区；有新/日/美写死节点时连
 //     proxy-providers 一起删，防止 provider 里混入其他地区。
@@ -186,6 +190,71 @@ func autoSelectStringList(value any) []string {
 	}
 }
 
+
+// 节点真实地区识别结果（Kotlin 侧 NodeRegionChecker 写入内核 home）。
+// 自动优选只选识别为真（REAL）的节点：假（FAKE）、可疑（SUSPECT）、
+// 未测/过期一律排除，宁可自动组为空走 REJECT，也不串假节点。
+// 唯一例外：从未测过（无结果文件或无一条新鲜结果）时先保留全部候选，
+// 否则首次安装自动组为空断网、连识别探活都跑不了；测完一轮即只留真。
+type regionVerdict struct {
+	Verdict string `json:"verdict"`
+	Actual  string `json:"actual"`
+	At      int64  `json:"at"`
+}
+
+func loadRegionVerdicts() map[string]regionVerdict {
+	data, err := os.ReadFile(C.Path.Resolve("node_region_verdicts.json"))
+	if err != nil {
+		return nil
+	}
+	var verdicts map[string]regionVerdict
+	if err := json.Unmarshal(data, &verdicts); err != nil {
+		return nil
+	}
+	now := time.Now().UnixMilli()
+	for name, v := range verdicts {
+		if now-v.At > 24*3600*1000 {
+			delete(verdicts, name) // 过期按未测处理，排除
+		}
+	}
+	if len(verdicts) == 0 {
+		return nil
+	}
+	return verdicts
+}
+
+// realOnlyNames 返回自动组可用节点：只留 REAL；从未测过返回全部（引导例外）。
+func realOnlyNames(matched []string, verdicts map[string]regionVerdict) []string {
+	if verdicts == nil {
+		return matched
+	}
+	real := make([]string, 0, len(matched))
+	for _, name := range matched {
+		if verdicts[name].Verdict == "REAL" {
+			real = append(real, name)
+		}
+	}
+	return real
+}
+
+// provider 型订阅在配置期不知道全部节点名，只能按名字排除已测的假/可疑；
+// 未测节点仍会进自动组，测过一轮后下次重载即排除（已知限制）。
+func fakeSuspectExcludePattern(verdicts map[string]regionVerdict) string {
+	if verdicts == nil {
+		return autoSelectExcludePattern
+	}
+	names := make([]string, 0)
+	for name, v := range verdicts {
+		if v.Verdict == "FAKE" || v.Verdict == "SUSPECT" {
+			names = append(names, regexp.QuoteMeta(name))
+		}
+	}
+	if len(names) == 0 {
+		return autoSelectExcludePattern
+	}
+	return autoSelectExcludePattern + "|^(" + strings.Join(names, "|") + ")$"
+}
+
 func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 	matchedNames := make([]string, 0)
 	keptProxies := make([]map[string]any, 0, len(cfg.Proxy))
@@ -217,8 +286,16 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 		"empty-fallback":  "REJECT",
 	}
 
+	verdicts := loadRegionVerdicts()
 	if len(matchedNames) > 0 {
-		autoGroup["proxies"] = matchedNames
+		autoNames := realOnlyNames(matchedNames, verdicts)
+		if len(autoNames) > 0 {
+			autoGroup["proxies"] = autoNames
+		}
+		// autoNames 为空：自动组不设 proxies，empty-fallback=REJECT，
+		// 假/可疑/未测一个都不进，手动组仍可手动选（只标记不禁用）。
+		log.Infoln("auto-select real-only: %d/%d real nodes in auto group",
+			len(autoNames), len(matchedNames))
 		// 已有写死的新/日/美节点：provider 里可能混着其他地区，
 		// 直接删掉 provider，保证任何模式下都连不到其他地区。
 		cfg.ProxyProvider = map[string]map[string]any{}
@@ -226,7 +303,7 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 		// 只有 provider 型订阅：按名字过滤，只收新/日/美。
 		autoGroup["include-all-providers"] = true
 		autoGroup["filter"] = autoSelectIncludePattern
-		autoGroup["exclude-filter"] = autoSelectExcludePattern
+		autoGroup["exclude-filter"] = fakeSuspectExcludePattern(verdicts)
 
 		for _, provider := range cfg.ProxyProvider {
 			// 关掉 provider 自带测速，不去连其他地区节点。
