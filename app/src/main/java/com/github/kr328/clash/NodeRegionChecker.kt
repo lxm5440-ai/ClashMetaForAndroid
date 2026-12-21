@@ -41,7 +41,7 @@ object NodeRegionChecker {
     }
     private fun get(url: String): String? = runCatching {
         (URL(url).openConnection() as HttpURLConnection).run {
-            connectTimeout = 6000; readTimeout = 6000; instanceFollowRedirects = false
+            connectTimeout = 4000; readTimeout = 4000; instanceFollowRedirects = false
             setRequestProperty("User-Agent", "ClashMeta-RegionCheck/1.0")
             val code = responseCode
             val body = (if (code in 200..399) inputStream else errorStream)?.bufferedReader()?.readText()
@@ -51,13 +51,21 @@ object NodeRegionChecker {
     /** 当前出口探活（调用前已切到目标节点）。 */
     fun probe(name: String, delayMs: Int): Result {
         val countries = mutableListOf<String>()
-        get("https://ip.sb")?.let { /* ip.sb纯文本只有IP，归属用ipinfo */ }
         get("https://ipinfo.io/json")?.let { runCatching { JSONObject(it).optString("country") }.getOrNull()?.takeIf { s -> s.isNotBlank() }?.let(countries::add) }
         get("https://api.ip.sb/geoip")?.let { runCatching { JSONObject(it).optString("country_code") }.getOrNull()?.takeIf { s -> s.isNotBlank() }?.let(countries::add) }
         val gemini = get("https://gemini.google.com")?.let { !it.contains("not available", true) && !it.contains("地区不支持") }
         return judge(claimed(name), countries, gemini, delayMs)
     }
     private fun prefs(c: Context) = c.getSharedPreferences("node_region", Context.MODE_PRIVATE)
+    // 地区范围：自动组只从所选地区选。SG/JP/US 任意组合，默认全选。
+    fun scope(c: Context): Set<String> =
+        (prefs(c).getString("region_scope", null) ?: "SG,JP,US")
+            .split(",").map { it.trim() }.filter { it in setOf("SG", "JP", "US") }.toSet()
+            .ifEmpty { setOf("SG", "JP", "US") }
+    fun setScope(c: Context, scope: Set<String>) {
+        prefs(c).edit().putString("region_scope", scope.joinToString(",")).commit()
+        exportVerdicts(c)
+    }
     fun cached(c: Context, name: String): Result? {
         val s = prefs(c).getString(name, null) ?: return null
         val p = s.split("|"); if (p.size != 3) return null
@@ -75,6 +83,7 @@ object NodeRegionChecker {
         runCatching {
             val out = JSONObject()
             for ((name, v) in prefs(c).all) {
+                if (name == "region_scope") continue
                 val parts = (v as? String)?.split("|") ?: continue
                 if (parts.size != 3) continue
                 out.put(name, JSONObject().put("verdict", parts[0]).put("actual", parts[1])
@@ -82,6 +91,7 @@ object NodeRegionChecker {
             }
             val dir = File(c.filesDir, "clash").apply { mkdirs() }
             File(dir, "node_region_verdicts.json").writeText(out.toString())
+            File(dir, "region_scope.txt").writeText(scope(c).joinToString(","))
         }
     }
 }

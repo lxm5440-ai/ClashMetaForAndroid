@@ -100,27 +100,7 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                 // 真实地区识别：逐个切候选节点探出口。自动组只留识别为真的，
                                 // 假/可疑/未测排除（内核读 node_region_verdicts.json 改写配置）；
                                 // 手动锁定节点只标记，测完恢复，不抢手动选择。
-                                runCatching {
-                                    val manualName = "节点选择·新日美（自动/手动）"
-                                    val group = withClash { queryProxyGroup(manualName, uiStore.proxySort) }
-                                    val original = group.now
-                                    group.proxies.filter { p -> !p.isGroup && NodeRegionChecker.claimed(p.name) != null }
-                                        .take(30).forEach { p ->
-                                            withClash { patchSelector(manualName, p.name) }
-                                            kotlinx.coroutines.delay(600)
-                                            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                NodeRegionChecker.probe(p.name, p.delay)
-                                            }
-                                            NodeRegionChecker.store(this@ProxyActivity, p.name, r)
-                                        }
-                                    // 重载配置让自动组按新识别结果过滤（只留真节点）
-                                    NodeRegionChecker.exportVerdicts(this@ProxyActivity)
-                                    withProfile { queryActive()?.let { a -> setActive(a) } }
-                                    // 原来手动锁定的，恢复手动；原来自动的，重载后即自动
-                                    if (original.isNotBlank() && !original.startsWith("自动优选")) {
-                                        runCatching { withClash { patchSelector(manualName, original) } }
-                                    }
-                                }
+                                runCatching { regionSweep(this@ProxyActivity) }
                                 design.requests.send(ProxyDesign.Request.ReloadAll)
                             }
                         }

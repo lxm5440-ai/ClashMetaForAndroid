@@ -255,6 +255,51 @@ func fakeSuspectExcludePattern(verdicts map[string]regionVerdict) string {
 	return autoSelectExcludePattern + "|^(" + strings.Join(names, "|") + ")$"
 }
 
+var regionPatterns = map[string]*regexp.Regexp{
+	"SG": regexp.MustCompile(`(?i)(新加坡|狮城|Singapore|🇸🇬|(^|[^A-Za-z])SG([^A-Za-z]|$))`),
+	"JP": regexp.MustCompile(`(?i)(日本|东京|大阪|Japan|Tokyo|Osaka|🇯🇵|(^|[^A-Za-z])JP([^A-Za-z]|$))`),
+	"US": regexp.MustCompile(`(?i)(美国|洛杉矶|纽约|西雅图|硅谷|达拉斯|芝加哥|休斯顿|凤凰城|拉斯维加斯|波特兰|丹佛|迈阿密|亚特兰大|United States|America|🇺🇸|(^|[^A-Za-z])USA?([^A-Za-z]|$))`),
+}
+
+func nodeRegion(name string) string {
+	for _, code := range []string{"SG", "JP", "US"} {
+		if regionPatterns[code].MatchString(name) {
+			return code
+		}
+	}
+	return ""
+}
+
+// 地区范围（新加坡/日本/美国三个开关）：自动组只从开着的地区选。
+func loadRegionScope() map[string]bool {
+	scope := map[string]bool{"SG": true, "JP": true, "US": true}
+	data, err := os.ReadFile(C.Path.Resolve("region_scope.txt"))
+	if err != nil {
+		return scope
+	}
+	picked := map[string]bool{}
+	for _, part := range strings.Split(strings.TrimSpace(string(data)), ",") {
+		part = strings.TrimSpace(part)
+		if part == "SG" || part == "JP" || part == "US" {
+			picked[part] = true
+		}
+	}
+	if len(picked) == 0 {
+		return scope
+	}
+	return picked
+}
+
+func scopeFilterPattern(scope map[string]bool) string {
+	parts := make([]string, 0, 3)
+	for _, code := range []string{"SG", "JP", "US"} {
+		if scope[code] {
+			parts = append(parts, regionPatterns[code].String())
+		}
+	}
+	return "(" + strings.Join(parts, "|") + ")"
+}
+
 func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 	matchedNames := make([]string, 0)
 	keptProxies := make([]map[string]any, 0, len(cfg.Proxy))
@@ -287,22 +332,29 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 	}
 
 	verdicts := loadRegionVerdicts()
+	scope := loadRegionScope()
 	if len(matchedNames) > 0 {
-		autoNames := realOnlyNames(matchedNames, verdicts)
+		scoped := make([]string, 0, len(matchedNames))
+		for _, name := range matchedNames {
+			if scope[nodeRegion(name)] {
+				scoped = append(scoped, name)
+			}
+		}
+		autoNames := realOnlyNames(scoped, verdicts)
 		if len(autoNames) > 0 {
 			autoGroup["proxies"] = autoNames
 		}
 		// autoNames 为空：自动组不设 proxies，empty-fallback=REJECT，
 		// 假/可疑/未测一个都不进，手动组仍可手动选（只标记不禁用）。
-		log.Infoln("auto-select real-only: %d/%d real nodes in auto group",
-			len(autoNames), len(matchedNames))
+		log.Infoln("auto-select real-only: %d/%d real nodes in auto group (scope %v)",
+			len(autoNames), len(scoped), scope)
 		// 已有写死的新/日/美节点：provider 里可能混着其他地区，
 		// 直接删掉 provider，保证任何模式下都连不到其他地区。
 		cfg.ProxyProvider = map[string]map[string]any{}
 	} else {
 		// 只有 provider 型订阅：按名字过滤，只收新/日/美。
 		autoGroup["include-all-providers"] = true
-		autoGroup["filter"] = autoSelectIncludePattern
+		autoGroup["filter"] = scopeFilterPattern(scope)
 		autoGroup["exclude-filter"] = fakeSuspectExcludePattern(verdicts)
 
 		for _, provider := range cfg.ProxyProvider {
@@ -403,6 +455,13 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 	if len(cfg.Rule) == 0 {
 		cfg.Rule = []string{"MATCH," + manualSelectGroupName}
 	}
+	// 地区识别探活域名强制走节点选择组，防止订阅规则把探活直连出去测错出口。
+	probeRules := []string{
+		"DOMAIN,ipinfo.io," + manualSelectGroupName,
+		"DOMAIN,api.ip.sb," + manualSelectGroupName,
+		"DOMAIN,gemini.google.com," + manualSelectGroupName,
+	}
+	cfg.Rule = append(probeRules, cfg.Rule...)
 
 	log.Infoln("auto-select only SG/JP/US: %d explicit nodes, %d removed",
 		len(matchedNames), len(removedNames))

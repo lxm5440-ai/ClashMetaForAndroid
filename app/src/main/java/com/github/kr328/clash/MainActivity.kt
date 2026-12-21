@@ -52,14 +52,6 @@ class MainActivity : BaseActivity<MainDesign>() {
     private var lastTotal = -1L
     private val airportStore by lazy { AirportStore(this) }
     private var lastTime = 0L
-    private var activeProfileKey = "default"
-    private var activeProfileName: String? = null
-    private var lastLeafNode = ""
-
-    private companion object {
-        const val SELECTOR_GROUP = "节点选择·新日美（自动/手动）"
-        const val AUTO_NODE = "自动优选·新日美（点此恢复自动）"
-    }
 
     private fun backgroundFile(): File = File(filesDir, "main_background")
 
@@ -129,8 +121,20 @@ class MainActivity : BaseActivity<MainDesign>() {
                                     selectNode = { group, node ->
                                         withClash { patchSelector(group, node) }
                                     },
-                                    testGroup = { group ->
+                                    testGroup = { group, onProgress ->
                                         withClash { healthCheck(group) }
+                                        // 测速同时跑真实地区识别，自动组只留真节点
+                                        regionSweep(this@MainActivity, onProgress)
+                                    },
+                                    badgeFor = { name ->
+                                        NodeRegionChecker.cached(this@MainActivity, name)?.badge().orEmpty()
+                                    },
+                                    scopeOf = { NodeRegionChecker.scope(this@MainActivity) },
+                                    claimedOf = { name -> NodeRegionChecker.claimed(name) },
+                                    onScope = { scope ->
+                                        NodeRegionChecker.setScope(this@MainActivity, scope)
+                                        withProfile { queryActive()?.let { a -> setActive(a) } }
+                                        design.fetchCurrentNode()
                                     },
                                     openFull = { startActivity(ProxyActivity::class.intent) },
                                     onChanged = { design.fetchCurrentNode() },
@@ -188,60 +192,16 @@ class MainActivity : BaseActivity<MainDesign>() {
                                 else -> Unit
                             }
                         }
-                        MainDesign.Request.RestoreAuto,
-                        MainDesign.Request.ToggleAuto -> {
+                        MainDesign.Request.RestoreAuto -> {
                             if (clashRunning) {
                                 try {
-                                    val nowAuto = withClash {
-                                        val group = queryProxyGroup(SELECTOR_GROUP, ProxySort.Default)
-                                        val auto = group.now == AUTO_NODE
+                                    withClash {
                                         patchSelector(
-                                            SELECTOR_GROUP,
-                                            if (auto) lastLeafNode.ifEmpty { AUTO_NODE } else AUTO_NODE
+                                            "节点选择·新日美（自动/手动）",
+                                            "自动优选·新日美（点此恢复自动）"
                                         )
-                                        auto
                                     }
-                                    design.showToast(
-                                        if (nowAuto) DesignR.string.orion_manual_locked
-                                        else DesignR.string.orion_restored_auto,
-                                        ToastDuration.Short
-                                    )
-                                    design.fetchCurrentNode()
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    design.showExceptionToast(e)
-                                    design.fetchCurrentNode()
-                                }
-                            } else {
-                                design.showToast(DesignR.string.tap_to_start, ToastDuration.Short)
-                                design.fetchCurrentNode()
-                            }
-                        }
-                        MainDesign.Request.PrevNode, MainDesign.Request.NextNode -> {
-                            if (clashRunning) {
-                                val next = it == MainDesign.Request.NextNode
-                                try {
-                                    val picked = withClash {
-                                        val group = queryProxyGroup(SELECTOR_GROUP, ProxySort.Default)
-                                        val nodes = group.proxies.map { p -> p.name }
-                                            .filter { n -> n != AUTO_NODE }
-                                        if (nodes.isEmpty()) {
-                                            null
-                                        } else {
-                                            val idx = nodes.indexOf(group.now)
-                                            val target = when {
-                                                idx < 0 -> if (next) nodes.first() else nodes.last()
-                                                next -> nodes[(idx + 1) % nodes.size]
-                                                else -> nodes[(idx + nodes.size - 1) % nodes.size]
-                                            }
-                                            patchSelector(SELECTOR_GROUP, target)
-                                            target
-                                        }
-                                    }
-                                    if (picked != null) {
-                                        design.showToast(picked, ToastDuration.Short)
-                                    }
+                                    design.showToast(DesignR.string.orion_restored_auto, ToastDuration.Short)
                                     design.fetchCurrentNode()
                                 } catch (e: CancellationException) {
                                     throw e
@@ -351,15 +311,10 @@ class MainActivity : BaseActivity<MainDesign>() {
         setHasProviders(providers.isNotEmpty())
 
         fetchCurrentNode()
+        setAirportSite(airportStore.siteUrl)
 
         withProfile {
             val active = queryActive()
-            activeProfileKey = active?.uuid?.toString() ?: "default"
-            activeProfileName = active?.name
-            setAirportSite(
-                airportStore.siteFor(activeProfileKey),
-                airportStore.siteNameFor(activeProfileKey).ifEmpty { active?.name ?: "" }
-            )
             setProfileName(active?.name)
             val imported = queryAll().filter { p -> p.imported }
             setProfileIndex(imported.size, imported.indexOfFirst { p -> p.active })
@@ -416,9 +371,6 @@ class MainActivity : BaseActivity<MainDesign>() {
                 Triple(rootGroup, text, rootNow)
             }
 
-            result.second?.let { nodeText ->
-                lastLeafNode = nodeText.substringBefore(" · ")
-            }
             setCurrentNode(result.second)
             setNodeMode(
                 when {
@@ -469,22 +421,22 @@ class MainActivity : BaseActivity<MainDesign>() {
 
 
     private suspend fun MainDesign.maybePromptAirportSite(link: String) {
-        if (airportStore.siteFor(activeProfileKey).isNotEmpty()) return
+        if (airportStore.siteUrl.isNotEmpty()) return
         val host = try {
             android.net.Uri.parse(link).host
         } catch (e: Exception) {
             null
         } ?: return
         if (showConfirmAirportSite(host)) {
-            airportStore.setSiteFor(activeProfileKey, "https://" + host)
-            refreshAirportSite()
+            airportStore.siteUrl = "https://" + host
+            setAirportSite(airportStore.siteUrl)
             showToast(DesignR.string.orion_airport_site_saved, ToastDuration.Short)
         }
     }
 
     private suspend fun MainDesign.editAirportSite() {
         val picked = requestModelTextInput(
-            initial = airportStore.siteFor(activeProfileKey),
+            initial = airportStore.siteUrl,
             title = getString(DesignR.string.orion_airport_site),
             reset = getString(DesignR.string.orion_paste_clipboard),
             hint = getString(DesignR.string.orion_airport_site_hint),
@@ -495,38 +447,14 @@ class MainActivity : BaseActivity<MainDesign>() {
         if (url == null) {
             showToast(DesignR.string.invalid_url, ToastDuration.Short)
         } else {
-            airportStore.setSiteFor(activeProfileKey, url)
-            refreshAirportSite()
+            airportStore.siteUrl = url
+            setAirportSite(url)
             showToast(DesignR.string.orion_airport_site_saved, ToastDuration.Short)
         }
     }
 
-    private suspend fun MainDesign.refreshAirportSite() {
-        setAirportSite(
-            airportStore.siteFor(activeProfileKey),
-            airportStore.siteNameFor(activeProfileKey).ifEmpty { activeProfileName ?: "" }
-        )
-    }
-
-    private suspend fun MainDesign.editAirportName() {
-        val picked = requestModelTextInput(
-            initial = airportStore.siteNameFor(activeProfileKey)
-                .ifEmpty { activeProfileName ?: "" },
-            title = getString(DesignR.string.orion_airport_site_name),
-            reset = getString(DesignR.string.orion_paste_clipboard),
-            hint = getString(DesignR.string.orion_airport_name_hint),
-            error = getString(DesignR.string.empty_name),
-            validator = { text -> text.trim().isNotEmpty() }
-        )
-        if (picked != null) {
-            airportStore.setSiteNameFor(activeProfileKey, picked.trim())
-            refreshAirportSite()
-            showToast(DesignR.string.orion_airport_name_saved, ToastDuration.Short)
-        }
-    }
-
     private suspend fun MainDesign.openAirportSite() {
-        val url = airportStore.siteFor(activeProfileKey)
+        val url = airportStore.siteUrl
         if (url.isEmpty()) {
             editAirportSite()
             return
@@ -540,10 +468,9 @@ class MainActivity : BaseActivity<MainDesign>() {
                 )
             }
             1 -> editAirportSite()
-            2 -> editAirportName()
-            3 -> {
-                airportStore.setSiteFor(activeProfileKey, "")
-                refreshAirportSite()
+            2 -> {
+                airportStore.siteUrl = ""
+                setAirportSite(null)
                 showToast(DesignR.string.orion_airport_site_cleared, ToastDuration.Short)
             }
             else -> Unit
