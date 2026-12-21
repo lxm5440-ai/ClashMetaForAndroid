@@ -1,4 +1,5 @@
 package com.github.kr328.clash
+import com.github.kr328.clash.service.NodeRegionChecker
 
 import android.content.Context
 import com.github.kr328.clash.core.model.ProxySort

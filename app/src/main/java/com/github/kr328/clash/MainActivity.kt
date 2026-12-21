@@ -1,4 +1,5 @@
 package com.github.kr328.clash
+import com.github.kr328.clash.service.NodeRegionChecker
 
 import android.content.ClipboardManager
 import android.content.Context
@@ -135,7 +136,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                                         regionSweep(this@MainActivity, onProgress)
                                     },
                                     badgeFor = { name ->
-                                        NodeRegionChecker.cached(this@MainActivity, name)?.badge().orEmpty()
+                                        NodeRegionChecker.badgeFor(this@MainActivity, name)
                                     },
                                     scopeOf = { NodeRegionChecker.scope(this@MainActivity) },
                                     claimedOf = { name -> NodeRegionChecker.claimed(name) },

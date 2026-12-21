@@ -1,4 +1,5 @@
 package com.github.kr328.clash
+import com.github.kr328.clash.service.NodeRegionChecker
 
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.core.Clash
@@ -76,7 +77,7 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                 design.updateGroup(
                                     it.index,
                                     group.proxies.map { p ->
-                                        val b = NodeRegionChecker.cached(this@ProxyActivity, p.name)?.badge().orEmpty()
+                                        val b = NodeRegionChecker.badgeFor(this@ProxyActivity, p.name)
                                         if (b.isEmpty()) p else p.copy(subtitle = listOf(p.subtitle, b).filter { s -> s.isNotBlank() }.joinToString(" · "))
                                     },
                                     group.type == "Selector",
