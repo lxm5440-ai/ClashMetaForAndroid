@@ -135,9 +135,9 @@ class NodeSheet(
     private fun buildScope() {
         scopeBar.removeAllViews()
         val regions = listOf("SG" to "新加坡", "JP" to "日本", "US" to "美国")
-        val scope = scopeOf()
+        val curScope = scopeOf()
         regions.forEach { (code, label) ->
-            val on = code in scope
+            val on = code in curScope
             val chip = TextView(context).apply {
                 text = (if (on) "✓ " else "") + label
                 textSize = 13f
