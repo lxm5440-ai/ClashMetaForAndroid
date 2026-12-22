@@ -3,17 +3,22 @@
     android:height="128dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
+    <!-- Original purple cat-face icon, same as the launcher icon -->
     <path
         android:pathData="M36,8 L92,8 A28,28 0 0 1 120,36 L120,92 A28,28 0 0 1 92,120 L36,120 A28,28 0 0 1 8,92 L8,36 A28,28 0 0 1 36,8 Z"
-        android:fillColor="#6D4BD8"/>
-    <path
-        android:pathData="M34,94 L34,36 L64,68 L94,36 L94,94"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="13"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"/>
-    <path
-        android:pathData="M64,88 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0"
-        android:fillColor="#FFD166"/>
+        android:fillColor="#8474D6"/>
+    <path android:pathData="M40,54 L35,27 L58,41 Z" android:fillColor="#FFF3E0"/>
+    <path android:pathData="M88,54 L93,27 L70,41 Z" android:fillColor="#FFF3E0"/>
+    <path android:pathData="M43,48 L41,34 L53,42 Z" android:fillColor="#F4A9B8"/>
+    <path android:pathData="M85,48 L87,34 L75,42 Z" android:fillColor="#F4A9B8"/>
+    <path android:pathData="M64,43 m-34,0 a34,29 0 1,0 68,0 a34,29 0 1,0 -68,0" android:fillColor="#FFF3E0"/>
+    <path android:pathData="M51,69 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0" android:fillColor="#3A3350"/>
+    <path android:pathData="M77,69 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0" android:fillColor="#3A3350"/>
+    <path android:pathData="M64,76 m-4,0 a4,3 0 1,0 8,0 a4,3 0 1,0 -8,0" android:fillColor="#F28BA8"/>
+    <path android:pathData="M64,79 L64,84 M64,84 Q58,89 53,85 M64,84 Q70,89 75,85"
+        android:strokeColor="#3A3350" android:strokeWidth="2.6"
+        android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M18,74 L38,77 M20,86 L39,83 M110,74 L90,77 M108,86 L89,83"
+        android:strokeColor="#FFF3E0" android:strokeWidth="3"
+        android:strokeLineCap="round" android:fillColor="#00000000"/>
 </vector>

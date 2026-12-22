@@ -34,6 +34,14 @@
                     android:layout_width="match_parent"
                     android:layout_marginTop="8dp"
                     android:layout_height="wrap_content"
+                    android:onClick="@{() -> self.request(Request.StartApp)}"
+                    app:icon="@drawable/ic_baseline_settings"
+                    app:text="@string/common_settings" />
+
+                <com.github.kr328.clash.design.view.ActionLabel
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="8dp"
+                    android:layout_height="wrap_content"
                     android:onClick="@{() -> self.request(Request.StartAdvanced)}"
                     app:icon="@drawable/ic_baseline_extension"
                     app:text="@string/advanced_rules_connections" />

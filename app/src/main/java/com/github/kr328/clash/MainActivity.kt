@@ -185,9 +185,8 @@ class MainActivity : BaseActivity<MainDesign>() {
                         }
                         MainDesign.Request.EditLink -> {
                             when (design.showLinkMenu(airportStore.autoDaily)) {
-                                0 -> design.refreshActiveProfile()
-                                1 -> design.manualEditLink()
-                                2 -> {
+                                0 -> design.manualEditLink()
+                                1 -> {
                                     airportStore.autoDaily = !airportStore.autoDaily
 
                                     design.showToast(
@@ -196,7 +195,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                                         ToastDuration.Short
                                     )
                                 }
-                                3 -> design.showUpdateLogDialog(airportStore.readUpdateLog())
+                                2 -> design.showUpdateLogDialog(airportStore.readUpdateLog())
                                 else -> Unit
                             }
                         }
