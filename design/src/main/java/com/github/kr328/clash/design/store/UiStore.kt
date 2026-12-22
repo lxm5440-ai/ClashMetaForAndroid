@@ -28,11 +28,6 @@ class UiStore(context: Context) {
     )
 
     val hideAppIcon: Boolean = false
-            .let { state ->
-                state != PackageManager.COMPONENT_ENABLED_STATE_ENABLED &&
-                        state != PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-            },
-    )
 
     val hideFromRecents: Boolean = false
 
