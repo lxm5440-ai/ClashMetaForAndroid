@@ -233,7 +233,7 @@ subprojects {
                 res.srcDir(iconGenDir)
             }
         }
-        tasks.matching { it.name.contains("merge") && it.name.contains("Resource") }
+        tasks.matching { it.name.contains("Resource") }
             .configureEach { dependsOn(decodeIcon) }
     }
 }
