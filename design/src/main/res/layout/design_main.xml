@@ -28,6 +28,7 @@
         <variable name="nodeModeText" type="String" />
         <variable name="airportSiteText" type="String" />
         <variable name="airportSiteName" type="String" />
+        <variable name="autoNode" type="boolean" />
 
         <import type="android.view.View" />
         <import type="com.github.kr328.clash.design.MainDesign.Request" />
@@ -163,8 +164,9 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Proxy card -->
+                <!-- Merged proxy + node card: swipe left/right to switch node -->
                 <LinearLayout
+                    android:id="@+id/proxyCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
@@ -172,10 +174,15 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:foreground="?attr/selectableItemBackground"
-                    android:gravity="center_vertical"
                     android:onClick="@{() -> self.request(Request.OpenProxy)}"
-                    android:orientation="horizontal"
+                    android:orientation="vertical"
                     android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
                     <FrameLayout
                         android:layout_width="44dp"
@@ -231,6 +238,51 @@
                         android:textSize="12sp"
                         android:onClick="@{() -> self.request(Request.SwitchMode)}"
                         android:visibility="@{clashRunning &amp;&amp; mode != null ? View.VISIBLE : View.GONE}" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@{autoNode ? @drawable/bg_orion_badge_ok : @drawable/bg_orion_badge_warn}"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="8dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:includeFontPadding="false"
+                                android:text="@{autoNode ? @string/orion_auto_on : @string/orion_auto_off}"
+                                android:textColor="@{autoNode ? @color/orion_ok_text : @color/orion_warn_text}"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:includeFontPadding="false"
+                                android:text="@string/orion_swipe_node_hint"
+                                android:textColor="@color/orion_sub"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <Switch
+                            android:id="@+id/autoSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checked="@{autoNode}"
+                            android:onClick="@{() -> self.request(Request.ToggleAuto)}"
+                            android:showText="false" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <!-- Subscription card -->
