@@ -75,3 +75,18 @@ fun Context.resolveThemedResourceId(@AttrRes resId: Int): Int {
         theme.resolveAttribute(resId, this, true)
     }.resourceId
 }
+
+/**
+ * Wrap a row icon in the light-purple chip used on the home page.
+ * The icon keeps its own tint (e.g. red for delete), only the
+ * background plate and inset are added.
+ */
+fun Context.orionIconChip(icon: Drawable?): Drawable? {
+    if (icon == null) return null
+    val chip = getDrawableCompat(resolveThemedResourceId(R.attr.orionIconChipBackground))
+        ?: return icon
+    val inset = (5 * resources.displayMetrics.density).toInt()
+    return android.graphics.drawable.LayerDrawable(arrayOf(chip, icon)).apply {
+        setLayerInset(1, inset, inset, inset, inset)
+    }
+}

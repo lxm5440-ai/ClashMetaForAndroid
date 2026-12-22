@@ -185,10 +185,9 @@ class MainActivity : BaseActivity<MainDesign>() {
                         }
                         MainDesign.Request.EditLink -> {
                             when (design.showLinkMenu(airportStore.autoDaily)) {
-                                0 -> design.autoUpdateFromAirport()
-                                1 -> design.setupAirportAccount()
-                                2 -> design.manualEditLink()
-                                3 -> {
+                                0 -> design.refreshActiveProfile()
+                                1 -> design.manualEditLink()
+                                2 -> {
                                     airportStore.autoDaily = !airportStore.autoDaily
 
                                     design.showToast(
@@ -197,7 +196,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                                         ToastDuration.Short
                                     )
                                 }
-                                4 -> design.showUpdateLogDialog(airportStore.readUpdateLog())
+                                3 -> design.showUpdateLogDialog(airportStore.readUpdateLog())
                                 else -> Unit
                             }
                         }
@@ -308,32 +307,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                             design.setBackgroundImage(null)
                             design.showToast(DesignR.string.background_restored, ToastDuration.Short)
                         }
-                        MainDesign.Request.RefreshProfile -> {
-                            if (!refreshing) {
-                                val active = withProfile { queryActive() }
-
-                                if (active == null || !active.imported || active.type == Profile.Type.File) {
-                                    design.showToast(DesignR.string.orion_add_profile, ToastDuration.Short)
-                                } else {
-                                    refreshing = true
-                                    design.setRefreshing(true)
-                                    design.showToast(DesignR.string.orion_refresh_started, ToastDuration.Short)
-
-                                    withProfile { update(active.uuid) }
-
-                                    launch {
-                                        delay(20000)
-
-                                        if (refreshing) {
-                                            refreshing = false
-                                            design.setRefreshing(false)
-                                        }
-
-                                        design.fetch()
-                                    }
-                                }
-                            }
-                        }
+                        MainDesign.Request.RefreshProfile -> design.refreshActiveProfile()
                     }
                 }
                 if (clashRunning) {
@@ -587,7 +561,7 @@ class MainActivity : BaseActivity<MainDesign>() {
             setRefreshing(true)
 
             try {
-                applySubscribeLink(link)
+                patchActiveLink(active, link)
                 maybePromptAirportSite(link)
             } catch (e: CancellationException) {
                 throw e
@@ -600,35 +574,32 @@ class MainActivity : BaseActivity<MainDesign>() {
         }
     }
 
-    private suspend fun MainDesign.setupAirportAccount(): Boolean {
-        val input = showAirportDialog(
-            airportStore.panelUrl.ifEmpty { "https://dfgsgs.934676.xyz" },
-            airportStore.email,
-            airportStore.hasPassword()
-        ) ?: return false
+    private suspend fun MainDesign.refreshActiveProfile() {
+        if (refreshing) return
+        val active = withProfile { queryActive() }
 
-        if (input.url.isEmpty() || input.email.isEmpty()) {
-            showToast(DesignR.string.invalid_url, ToastDuration.Short)
-            return false
+        if (active == null || !active.imported || active.type == Profile.Type.File) {
+            showToast(DesignR.string.orion_add_profile, ToastDuration.Short)
+            return
         }
 
-        try {
-            airportStore.panelUrl = input.url
-            airportStore.email = input.email
+        refreshing = true
+        setRefreshing(true)
+        showToast(DesignR.string.orion_refresh_started, ToastDuration.Short)
 
-            val newPassword = input.password
+        // Always the active profile's own link: profiles never share links.
+        withProfile { update(active.uuid) }
 
-            if (newPassword != null) {
-                airportStore.savePassword(newPassword)
+        launch {
+            delay(20000)
+
+            if (refreshing) {
+                refreshing = false
+                setRefreshing(false)
             }
-        } catch (e: Exception) {
-            showExceptionToast(e)
-            return false
+
+            fetch()
         }
-
-        showToast(DesignR.string.orion_airport_saved, ToastDuration.Short)
-
-        return airportStore.hasPassword()
     }
 
     private suspend fun MainDesign.silentAutoUpdate() {
@@ -647,30 +618,17 @@ class MainActivity : BaseActivity<MainDesign>() {
 
         if (airportStore.lastAuto >= todayMidnight) return
 
-        val pwd = airportStore.readPassword()
-        val panel = airportStore.panelUrl
-        val email = airportStore.email
-
         try {
-            if (pwd != null && panel.isNotEmpty() && email.isNotEmpty()) {
-                // 已绑定机场账号：重新登录拿最新订阅链接再更新
-                val link = withContext(Dispatchers.IO) {
-                    AirportClient.fetchSubscribeUrl(panel, email, pwd)
-                }
+            // No airport account anymore: refresh the active profile from
+            // its own subscription link only, never another profile's.
+            val active = withProfile { queryActive() }
 
-                applySubscribeLink(link)
-            } else {
-                // 一键导入/复制链接导入的用户没绑账号：直接用现有订阅链接重新拉一次。
-                // 以前这里直接 return，导致这类订阅永远不会自动更新。
-                val active = withProfile { queryActive() }
+            if (active == null || active.type != Profile.Type.Url) return
 
-                if (active == null || active.type != Profile.Type.Url) return
-
-                withProfile { update(active.uuid) }
-            }
+            withProfile { update(active.uuid) }
 
             airportStore.lastAuto = now
-            airportStore.appendUpdateLog("自动更新成功")
+            airportStore.appendUpdateLog("自动更新成功：" + active.name)
             setUpdateLog(lastUpdateText())
 
             fetch()
@@ -683,114 +641,26 @@ class MainActivity : BaseActivity<MainDesign>() {
         }
     }
 
-    private suspend fun MainDesign.autoUpdateFromAirport() {
-        var saved: String? = airportStore.readPassword()
-
-        if (airportStore.panelUrl.isEmpty() || airportStore.email.isEmpty() || saved == null) {
-            showToast(DesignR.string.orion_airport_need, ToastDuration.Short)
-
-            if (!setupAirportAccount()) return
-
-            saved = airportStore.readPassword()
-        }
-
-        val pwd: String = saved ?: return
-        val panel = airportStore.panelUrl
-        val email = airportStore.email
-
-        setRefreshing(true)
-        showToast(DesignR.string.orion_login_start, ToastDuration.Short)
-
-        try {
-            val link = withContext(Dispatchers.IO) {
-                AirportClient.fetchSubscribeUrl(panel, email, pwd)
-            }
-
-            showToast(DesignR.string.orion_updating_sub, ToastDuration.Short)
-
-            applySubscribeLink(link)
-
-            airportStore.lastAuto = System.currentTimeMillis()
-
-            val nodes = countNodes()
-            val msg = if (nodes > 0) getString(DesignR.string.orion_updated_nodes, nodes)
-                else getString(DesignR.string.orion_link_updated)
-            airportStore.appendUpdateLog(msg)
-            setUpdateLog(lastUpdateText())
-            showToast(msg, ToastDuration.Long)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val reason = localizeError(e.message)
-            airportStore.appendUpdateLog("一键更新失败：" + reason)
-            setUpdateLog(lastUpdateText())
-            showToast(getString(DesignR.string.orion_update_failed_reason, reason), ToastDuration.Long)
-        } finally {
-            setRefreshing(false)
-            fetch()
-        }
-    }
-
     private fun lastUpdateText(): String? {
         val first = airportStore.readUpdateLog().lines().firstOrNull() ?: return null
         return getString(DesignR.string.orion_last_update, first)
     }
 
-    private suspend fun countNodes(): Int = try {
-        val active = withProfile { queryActive() } ?: return 0
-        val config = File(filesDir, "imported/" + active.uuid + "/config.yaml")
-        if (!config.exists()) 0 else {
-            var inProxies = false
-            var count = 0
-            config.forEachLine { line ->
-                when {
-                    line.startsWith("proxies:") -> inProxies = true
-                    inProxies && line.isNotBlank() && !line[0].isWhitespace() &&
-                        !line.startsWith("-") -> inProxies = false
-                    inProxies && line.trimStart().startsWith("- name:") -> count++
-                    inProxies && line.trimStart().startsWith("- {") -> count++
-                }
-            }
-            count
+    private suspend fun patchActiveLink(active: Profile, link: String) {
+        if (link == active.source) {
+            withProfile { update(active.uuid) }
+            return
         }
-    } catch (e: Exception) {
-        0
-    }
 
-    private suspend fun applySubscribeLink(link: String) {
-        val active = withProfile { queryActive() }
-
-        if (active != null && active.type == Profile.Type.Url) {
-            if (link == active.source) {
-                withProfile { update(active.uuid) }
-                return
+        try {
+            withProfile {
+                // Name, interval and key stay; only this profile's link changes.
+                patch(active.uuid, active.name, link, active.interval, active.ageSecretKey)
+                commit(active.uuid)
             }
-
-            try {
-                withProfile {
-                    patch(active.uuid, active.name, link, active.interval, active.ageSecretKey)
-                    commit(active.uuid)
-                }
-            } catch (e: Exception) {
-                withProfile { release(active.uuid) }
-                throw e
-            }
-        } else {
-            val host = try {
-                android.net.Uri.parse(AirportClient.normalize(airportStore.panelUrl)).host
-            } catch (e: Exception) {
-                null
-            }
-            val uuid = withProfile { create(Profile.Type.Url, host ?: "Airport", link) }
-
-            try {
-                withProfile { commit(uuid) }
-            } catch (e: Exception) {
-                withProfile { release(uuid) }
-                throw e
-            }
-
-            withProfile { queryByUUID(uuid)?.let { setActive(it) } }
+        } catch (e: Exception) {
+            withProfile { release(active.uuid) }
+            throw e
         }
     }
 

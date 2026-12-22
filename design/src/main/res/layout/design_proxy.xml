@@ -10,6 +10,7 @@
     <androidx.coordinatorlayout.widget.CoordinatorLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="?attr/orionPageBackground"
         android:paddingStart="@{self.surface.insets.start}"
         android:paddingEnd="@{self.surface.insets.end}">
 
@@ -62,37 +63,40 @@
 
                         <ImageView
                             android:id="@+id/url_test_view"
-                            android:layout_width="@dimen/item_tailing_component_size"
-                            android:layout_height="@dimen/item_tailing_component_size"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
                             android:layout_gravity="center"
-                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:background="?attr/orionTopIconBackground"
                             android:clickable="true"
                             android:contentDescription="@string/delay_test"
                             android:focusable="true"
                             android:onClick="@{() -> self.requestUrlTesting()}"
-                            android:padding="@dimen/toolbar_image_action_padding"
-                            android:src="@drawable/ic_baseline_flash_on" />
+                            android:padding="9dp"
+                            android:src="@drawable/ic_baseline_flash_on"
+                        android:tint="?attr/colorPrimary" />
 
                         <ProgressBar
+                        android:indeterminateTint="?attr/colorPrimary"
                             android:id="@+id/url_test_progress_view"
-                            android:layout_width="@dimen/item_tailing_component_size"
-                            android:layout_height="@dimen/item_tailing_component_size"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
                             android:visibility="gone" />
                     </FrameLayout>
 
                     <ImageView
                         android:id="@+id/menu_view"
-                        android:layout_width="@dimen/item_tailing_component_size"
-                        android:layout_height="@dimen/item_tailing_component_size"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
                         android:layout_alignParentEnd="true"
                         android:layout_centerVertical="true"
                         android:layout_marginStart="@dimen/item_tailing_margin"
-                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:background="?attr/orionTopIconBackground"
                         android:clickable="true"
                         android:contentDescription="@string/more"
                         android:focusable="true"
-                        android:padding="@dimen/toolbar_image_action_padding"
-                        android:src="@drawable/ic_baseline_more_vert" />
+                        android:padding="9dp"
+                        android:src="@drawable/ic_baseline_more_vert"
+                        android:tint="?attr/colorPrimary" />
 
                 </RelativeLayout>
             </com.github.kr328.clash.design.view.ActivityBarLayout>
@@ -102,16 +106,19 @@
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/tab_layout_height"
                 android:alpha="0.96"
-                android:background="?android:windowBackground"
+                android:background="?attr/colorOrionPageTop"
                 app:tabBackground="@android:color/transparent"
-                app:tabMode="scrollable" />
+                app:tabMode="scrollable"
+                app:tabIndicatorColor="?attr/colorPrimary"
+                app:tabSelectedTextColor="?attr/colorPrimary"
+                app:tabTextColor="?attr/colorOrionSubText" />
 
             <View
                 android:id="@+id/elevation_view"
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/divider_size"
                 android:alpha="0.96"
-                android:background="?android:windowBackground"
+                android:background="?attr/colorOrionPageTop"
                 android:elevation="@dimen/tab_layout_elevation" />
         </LinearLayout>
 
@@ -128,7 +135,9 @@
                 android:layout_margin="@dimen/item_tailing_margin"
                 android:contentDescription="@string/delay_test"
                 android:onClick="@{() -> self.requestUrlTesting()}"
-                android:src="@drawable/ic_baseline_flash_on" />
+                android:src="@drawable/ic_baseline_flash_on"
+                app:backgroundTint="?attr/colorPrimary"
+                app:tint="#FFFFFF" />
         </FrameLayout>
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 </layout>

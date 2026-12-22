@@ -38,6 +38,11 @@ class PopupListAdapter(
         val text: TextView = view.findViewById(android.R.id.text1)
 
         text.text = texts[position]
+        val padH = (20 * context.resources.displayMetrics.density).toInt()
+        val padV = (14 * context.resources.displayMetrics.density).toInt()
+        text.setPadding(padH, padV, padH, padV)
+        text.typeface = if (position == selected)
+            android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
 
         if (position == selected) {
             text.setBackgroundColor(

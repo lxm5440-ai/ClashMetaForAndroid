@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"regexp"
 	"strings"
@@ -29,6 +30,7 @@ var processors = []processor{
 	patchListeners,
 	patchProviders,
 	patchAutoSelectOnlySGJPUS,
+	patchCustomRules,
 	validConfig,
 }
 
@@ -486,6 +488,7 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 		"DOMAIN,ipinfo.io," + manualSelectGroupName,
 		"DOMAIN,api.ip.sb," + manualSelectGroupName,
 		"DOMAIN,gemini.google.com," + manualSelectGroupName,
+		"DOMAIN,www.google.com," + manualSelectGroupName,
 	}
 	cfg.Rule = append(probeRules, cfg.Rule...)
 
@@ -493,6 +496,132 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 		len(matchedNames), len(removedNames))
 
 	return nil
+}
+
+// 自定义规则开关/计数：配置解析失败时 load.go 关掉它重试，保证 Clash 能起来。
+var customRulesDisabled bool
+var customRulesApplied int
+
+// 自定义规则（学 FlClash 覆写/自定义规则）：独立文件 custom_rules.txt，
+// 订阅每日更新只覆盖 config.yaml，不覆盖此文件，故更新不丢。
+// 安全边界：目标只许 DIRECT/REJECT/节点选择组，PROXY/GLOBAL/自动等别名
+// 一律改到节点选择组，防借自定义规则绕到其他地区/假节点；探活域名不许改。
+func patchCustomRules(cfg *config.RawConfig, _ string) error {
+	customRulesApplied = 0
+	if customRulesDisabled {
+		return nil
+	}
+	data, err := os.ReadFile(C.Path.Resolve("custom_rules.txt"))
+	if err != nil {
+		return nil // 无文件=无自定义规则，正常
+	}
+	allowedTypes := map[string]bool{
+		"DOMAIN": true, "DOMAIN-SUFFIX": true, "DOMAIN-KEYWORD": true,
+		"DOMAIN-REGEX": true, "IP-CIDR": true, "IP-CIDR6": true,
+		"GEOIP": true, "GEOSITE": true, "PROCESS-NAME": true,
+		"PROCESS-PATH": true, "DST-PORT": true, "SRC-PORT": true,
+		"NETWORK": true, "SRC-IP-CIDR": true,
+	}
+	probeDomains := map[string]bool{
+		"ipinfo.io": true, "api.ip.sb": true, "gemini.google.com": true,
+		"www.google.com": true, "www.gstatic.com": true,
+	}
+	seen := map[string]bool{}
+	rules := make([]string, 0, 32)
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || len(rules) >= 200 {
+			continue
+		}
+		parts := strings.Split(line, ",")
+		if len(parts) != 3 && !(len(parts) == 4 && strings.EqualFold(strings.TrimSpace(parts[3]), "no-resolve")) {
+			continue // 形状不对直接丢，坏行绝不拖垮整份配置解析
+		}
+		for i := range parts {
+			parts[i] = strings.TrimSpace(parts[i])
+		}
+		typ := strings.ToUpper(parts[0])
+		if !allowedTypes[typ] {
+			continue // MATCH/RULE-SET 等不收，防全劫持/引用不存在的 provider
+		}
+		if probeDomains[strings.ToLower(parts[1])] {
+			continue
+		}
+		if !validCustomRulePayload(typ, parts[1]) {
+			continue
+		}
+		// 目标在最后一段，或 no-resolve 前一段
+		ti := len(parts) - 1
+		if strings.EqualFold(parts[ti], "no-resolve") && ti > 2 {
+			ti--
+		}
+		switch strings.ToUpper(parts[ti]) {
+		case "DIRECT", "REJECT", "REJECT-DROP":
+			parts[ti] = strings.ToUpper(parts[ti])
+		case "PROXY", "GLOBAL", "自动", "自动优选", "节点选择":
+			parts[ti] = manualSelectGroupName
+		default:
+			if parts[ti] != manualSelectGroupName {
+				continue // 其他目标一律丢弃，防绕地区限制
+			}
+		}
+		parts[0] = typ
+		rule := strings.Join(parts, ",")
+		if seen[rule] {
+			continue
+		}
+		seen[rule] = true
+		rules = append(rules, rule)
+	}
+	if len(rules) > 0 {
+		// 探活规则已在 cfg.Rule 头部，自定义规则插到探活之后、订阅规则之前；
+		// 探活条数动态数（ipinfo/ip.sb/gemini/www.google.com），防改探活后错位
+		head := 0
+		for head < len(cfg.Rule) && strings.HasPrefix(cfg.Rule[head], "DOMAIN,") &&
+			probeDomains[strings.ToLower(strings.Split(cfg.Rule[head], ",")[1])] {
+			head++
+		}
+		merged := make([]string, 0, len(cfg.Rule)+len(rules))
+		merged = append(merged, cfg.Rule[:head]...)
+		merged = append(merged, rules...)
+		merged = append(merged, cfg.Rule[head:]...)
+		cfg.Rule = merged
+		customRulesApplied = len(rules)
+		log.Infoln("custom rules applied: %d", len(rules))
+	}
+	return nil
+}
+
+// validCustomRulePayload 载荷严格校验：一条写错只丢这一条，
+// 不让 mihomo 整份配置 ParseRawConfig 失败导致 Clash 起不来/协议连不上。
+func validCustomRulePayload(typ, v string) bool {
+	if v == "" || strings.ContainsAny(v, " \t") {
+		return false
+	}
+	switch typ {
+	case "DOMAIN", "DOMAIN-SUFFIX":
+		return regexp.MustCompile(`^[a-zA-Z0-9_*-]+(\.[a-zA-Z0-9_-]+)+$`).MatchString(v)
+	case "DOMAIN-KEYWORD", "PROCESS-NAME", "PROCESS-PATH":
+		return len(v) <= 128
+	case "DOMAIN-REGEX":
+		_, err := regexp.Compile(v)
+		return err == nil
+	case "IP-CIDR", "SRC-IP-CIDR":
+		ip, _, err := net.ParseCIDR(v)
+		return err == nil && ip.To4() != nil
+	case "IP-CIDR6":
+		ip, _, err := net.ParseCIDR(v)
+		return err == nil && ip.To4() == nil
+	case "GEOIP":
+		return regexp.MustCompile(`^([a-zA-Z]{2}|LAN|lan)$`).MatchString(v)
+	case "GEOSITE":
+		return regexp.MustCompile(`^[a-zA-Z0-9_-]+$`).MatchString(v)
+	case "DST-PORT", "SRC-PORT":
+		return regexp.MustCompile(`^([0-9]{1,5})(-([0-9]{1,5}))?$`).MatchString(v)
+	case "NETWORK":
+		return strings.EqualFold(v, "tcp") || strings.EqualFold(v, "udp")
+	}
+	return false
 }
 
 func process(cfg *config.RawConfig, profileDir string) error {

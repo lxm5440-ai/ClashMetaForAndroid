@@ -17,4 +17,8 @@
     <color name="orion_ok_text">#1E9E5A</color>
     <color name="orion_warn_text">#D64545</color>
     <color name="orion_orange">#E8890C</color>
+    <color name="orion_title_dark">#F2EEFF</color>
+    <color name="orion_sub_dark">#A79FC4</color>
+    <color name="orion_page_top_light">#E4DCFF</color>
+    <color name="orion_page_top_dark">#241B45</color>
 </resources>

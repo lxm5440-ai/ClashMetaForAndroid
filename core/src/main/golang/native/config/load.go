@@ -69,6 +69,19 @@ func Load(path string) error {
 	logDns(rawCfg)
 
 	cfg, err := Parse(rawCfg)
+	if err != nil && customRulesApplied > 0 {
+		// 多半是自定义规则（如不存在的 GEOSITE 分类）拖垮解析：
+		// 关掉自定义规则重试，先保证 Clash 能起来、协议能连，日志明说。
+		log.Warnln("Load %s: parse failed with %d custom rules (%s), retry without them", path, customRulesApplied, err.Error())
+		customRulesDisabled = true
+		rawCfg2, err2 := UnmarshalAndPatch(path)
+		customRulesDisabled = false
+		if err2 == nil {
+			if cfg2, err3 := Parse(rawCfg2); err3 == nil {
+				rawCfg, cfg, err = rawCfg2, cfg2, nil
+			}
+		}
+	}
 	if err != nil {
 		log.Errorln("Load %s: %s", path, err.Error())
 

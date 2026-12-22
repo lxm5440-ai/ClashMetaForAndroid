@@ -9,6 +9,7 @@ import androidx.annotation.StyleRes
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.databinding.ComponentActionTextFieldBinding
 import com.github.kr328.clash.design.util.layoutInflater
+import com.github.kr328.clash.design.util.orionIconChip
 
 class ActionTextField @JvmOverloads constructor(
     context: Context,
@@ -22,7 +23,7 @@ class ActionTextField @JvmOverloads constructor(
     var icon: Drawable?
         get() = binding.iconView.background
         set(value) {
-            binding.iconView.background = value
+            binding.iconView.background = context.orionIconChip(value)
         }
 
     var title: CharSequence?

@@ -10,6 +10,7 @@
     <androidx.coordinatorlayout.widget.CoordinatorLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="?attr/orionPageBackground"
         android:paddingStart="@{self.surface.insets.start}"
         android:paddingEnd="@{self.surface.insets.end}">
 
@@ -39,31 +40,33 @@
 
                 <ImageView
                     android:id="@+id/search_view"
-                    android:layout_width="@dimen/item_tailing_component_size"
-                    android:layout_height="@dimen/item_tailing_component_size"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:layout_centerVertical="true"
                     android:layout_marginStart="@dimen/item_tailing_margin"
                     android:layout_toStartOf="@id/menu_view"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="?attr/orionTopIconBackground"
                     android:clickable="true"
                     android:contentDescription="@string/search"
                     android:focusable="true"
-                    android:padding="@dimen/toolbar_image_action_padding"
-                    android:src="@drawable/ic_baseline_search" />
+                    android:padding="9dp"
+                    android:src="@drawable/ic_baseline_search"
+                        android:tint="?attr/colorPrimary" />
 
                 <ImageView
                     android:id="@+id/menu_view"
-                    android:layout_width="@dimen/item_tailing_component_size"
-                    android:layout_height="@dimen/item_tailing_component_size"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:layout_alignParentEnd="true"
                     android:layout_centerVertical="true"
                     android:layout_marginStart="@dimen/item_tailing_margin"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="?attr/orionTopIconBackground"
                     android:clickable="true"
                     android:contentDescription="@string/more"
                     android:focusable="true"
-                    android:padding="@dimen/toolbar_image_action_padding"
-                    android:src="@drawable/ic_baseline_more_vert" />
+                    android:padding="9dp"
+                    android:src="@drawable/ic_baseline_more_vert"
+                        android:tint="?attr/colorPrimary" />
             </RelativeLayout>
         </com.github.kr328.clash.design.view.ActivityBarLayout>
     </androidx.coordinatorlayout.widget.CoordinatorLayout>

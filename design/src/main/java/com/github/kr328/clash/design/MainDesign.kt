@@ -4,15 +4,11 @@ import android.animation.ObjectAnimator
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.content.res.ColorStateList
-import android.text.InputType
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
-import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.PopupMenu
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
@@ -35,8 +31,6 @@ import java.util.Locale
 import kotlin.math.max
 import java.io.File
 
-class AirportInput(val url: String, val email: String, val password: String?)
-
 class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     enum class Request {
         ToggleStatus,
@@ -56,9 +50,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         EditLink,
         RestoreAuto,
         OpenAirportSite,
-        ToggleAuto,
-        PrevNode,
-        NextNode,
     }
 
     private val binding = DesignMainBinding
@@ -89,7 +80,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     suspend fun setNodeMode(auto: Boolean?) {
         withContext(Dispatchers.Main) {
-            binding.autoNode = auto == true
             binding.nodeModeText = when (auto) {
                 true -> context.getString(R.string.orion_auto_mode)
                 false -> context.getString(R.string.orion_manual_mode)
@@ -98,10 +88,10 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
-    suspend fun setAirportSite(url: String?, name: String? = null) {
+    suspend fun setAirportSite(url: String?, name: String?) {
         withContext(Dispatchers.Main) {
             binding.airportSiteText = url?.takeIf { it.isNotEmpty() }
-            binding.airportNameText = name?.takeIf { it.isNotEmpty() }
+            binding.airportSiteName = name?.takeIf { it.isNotEmpty() }
         }
     }
 
@@ -110,7 +100,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             val items = arrayOf(
                 context.getString(R.string.orion_airport_site_open),
                 context.getString(R.string.orion_airport_site_edit),
-                context.getString(R.string.orion_airport_site_name),
+                context.getString(R.string.orion_airport_site_rename),
                 context.getString(R.string.orion_airport_site_clear)
             )
             suspendCancellableCoroutine<Int?> { cont ->
@@ -329,8 +319,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     suspend fun showLinkMenu(autoOn: Boolean): Int? {
         return withContext(Dispatchers.Main) {
             val items = arrayOf(
-                context.getString(R.string.orion_menu_auto),
-                context.getString(R.string.orion_menu_account),
+                context.getString(R.string.orion_menu_refresh),
                 context.getString(R.string.orion_menu_manual),
                 context.getString(if (autoOn) R.string.orion_menu_auto_on else R.string.orion_menu_auto_off),
                 context.getString(R.string.orion_menu_log)
@@ -364,80 +353,6 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                 .setMessage(log.ifEmpty { context.getString(R.string.orion_log_empty) })
                 .setPositiveButton(R.string.ok) { _, _ -> }
                 .show()
-        }
-    }
-
-    suspend fun showAirportDialog(url: String, email: String, hasPassword: Boolean): AirportInput? {
-        return withContext(Dispatchers.Main) {
-            val pad = (20 * context.resources.displayMetrics.density).toInt()
-            val box = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(pad, pad / 2, pad, 0)
-            }
-
-            fun field(hintRes: Int, text: String, type: Int): EditText {
-                val edit = EditText(context)
-
-                edit.setHint(hintRes)
-                edit.setText(text)
-                edit.inputType = type
-                edit.setSingleLine(true)
-
-                box.addView(
-                    edit,
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-                )
-
-                return edit
-            }
-
-            val fUrl = field(
-                R.string.orion_airport_url,
-                url,
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            )
-            val fEmail = field(
-                R.string.orion_airport_email,
-                email,
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-            )
-            val fPwd = field(
-                if (hasPassword) R.string.orion_airport_pwd_keep else R.string.orion_airport_pwd,
-                "",
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            )
-
-            suspendCancellableCoroutine<AirportInput?> { cont ->
-                val dialog = MaterialAlertDialogBuilder(context)
-                    .setTitle(R.string.orion_airport_title)
-                    .setMessage(R.string.orion_airport_note)
-                    .setView(box)
-                    .setPositiveButton(R.string.ok) { _, _ ->
-                        val pwd = fPwd.text.toString()
-
-                        if (cont.isActive) {
-                            cont.resume(
-                                AirportInput(
-                                    fUrl.text.toString().trim(),
-                                    fEmail.text.toString().trim(),
-                                    if (pwd.isEmpty()) null else pwd
-                                )
-                            )
-                        }
-                    }
-                    .setNegativeButton(R.string.cancel) { _, _ ->
-                        if (cont.isActive) cont.resume(null)
-                    }
-                    .setOnCancelListener {
-                        if (cont.isActive) cont.resume(null)
-                    }
-                    .show()
-
-                cont.invokeOnCancellation { dialog.dismiss() }
-            }
         }
     }
 
@@ -507,42 +422,34 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         binding.daysColor = ContextCompat.getColor(context, R.color.orion_title)
 
         val slop = context.resources.displayMetrics.density * 40
+        var swiped = false
+        val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
 
-        fun swipeOn(view: View, prev: Request, next: Request) {
-            var swiped = false
-            val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-                override fun onDown(e: MotionEvent): Boolean = true
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                val dx = e2.x - (e1?.x ?: e2.x)
+                val dy = e2.y - (e1?.y ?: e2.y)
 
-                override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-                    val dx = e2.x - (e1?.x ?: e2.x)
-                    val dy = e2.y - (e1?.y ?: e2.y)
-
-                    if (abs(dx) > slop && abs(dx) > abs(dy) * 1.5f && abs(velocityX) > 400f) {
-                        swiped = true
-                        request(if (dx < 0) next else prev)
-                        return true
-                    }
-
-                    return false
+                if (abs(dx) > slop && abs(dx) > abs(dy) * 1.5f && abs(velocityX) > 400f) {
+                    swiped = true
+                    request(if (dx < 0) Request.NextProfile else Request.PrevProfile)
+                    return true
                 }
-            })
-            view.setOnTouchListener { v, event ->
-                detector.onTouchEvent(event)
 
-                if (swiped && event.actionMasked == MotionEvent.ACTION_UP) {
-                    swiped = false
-                    v.isPressed = false
-                    true
-                } else {
-                    false
-                }
+                return false
+            }
+        })
+        binding.subCard.setOnTouchListener { v, event ->
+            detector.onTouchEvent(event)
+
+            if (swiped && event.actionMasked == MotionEvent.ACTION_UP) {
+                swiped = false
+                v.isPressed = false
+                true
+            } else {
+                false
             }
         }
-
-        // Subscription card: swipe switches profile (and its airport site).
-        swipeOn(binding.subCard, Request.PrevProfile, Request.NextProfile)
-        // Proxy/node card: swipe switches node manually.
-        swipeOn(binding.proxyCard, Request.PrevNode, Request.NextNode)
 
         binding.colorClashStarted = context.resolveThemedColor(com.google.android.material.R.attr.colorPrimary)
         binding.colorClashStopped = context.resolveThemedColor(R.attr.colorClashStopped)

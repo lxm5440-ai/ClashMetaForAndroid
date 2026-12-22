@@ -5,6 +5,14 @@
     <attr name="colorClashStopped" format="color" />
     <attr name="colorControlDisabled" format="color" />
     <attr name="colorLogo" format="color" />
+    <attr name="orionPageBackground" format="reference" />
+    <attr name="orionRowBackground" format="reference" />
+    <attr name="orionChipBackground" format="reference" />
+    <attr name="orionIconChipBackground" format="reference" />
+    <attr name="orionTopIconBackground" format="reference" />
+    <attr name="orionPopupBackground" format="reference" />
+    <attr name="colorOrionPageTop" format="color" />
+    <attr name="colorOrionSubText" format="color" />
 
     <attr name="enabled" format="boolean" />
     <attr name="text" format="string" />

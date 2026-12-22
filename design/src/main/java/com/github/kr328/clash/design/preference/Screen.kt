@@ -19,6 +19,10 @@ fun CoroutineScope.preferenceScreen(
 ): PreferenceScreen {
     val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
+        // Card rows inset like the home page instead of full-bleed lists.
+        val pad = (16 * context.resources.displayMetrics.density).toInt()
+        setPadding(pad, 0, pad, pad)
+        clipToPadding = false
     }
 
     val impl = object : PreferenceScreen, CoroutineScope by this {
@@ -34,5 +38,7 @@ fun CoroutineScope.preferenceScreen(
 }
 
 fun PreferenceScreen.addElement(preference: Preference) {
-    root.addView(preference.view, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    val params = LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+    params.topMargin = (8 * context.resources.displayMetrics.density).toInt()
+    root.addView(preference.view, params)
 }

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 精简化：只留提供者/日志/设置/关于；帮助、换背景、恢复背景入口去掉（代码保留） -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
         android:id="@+id/action_providers"
@@ -10,15 +11,6 @@
         android:id="@+id/action_settings"
         android:title="@string/settings" />
     <item
-        android:id="@+id/action_help"
-        android:title="@string/help" />
-    <item
         android:id="@+id/action_about"
         android:title="@string/about" />
-    <item
-        android:id="@+id/action_change_background"
-        android:title="@string/change_background" />
-    <item
-        android:id="@+id/action_restore_background"
-        android:title="@string/restore_background" />
 </menu>

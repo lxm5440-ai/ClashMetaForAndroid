@@ -33,9 +33,21 @@ object NodeRegionChecker {
             ks.any { k -> if (k.length == 2 && k.all { it.isLetter() }) Regex("(^|[^a-z])" + k + "([^a-z]|$)").containsMatchIn(n) else n.contains(k) }
         }?.first
     }
-    fun judge(claim: String?, ipCountries: List<String>, geminiOk: Boolean?, delayMs: Int): Result {
-        // 漏判修复(新加坡2标真SG但Google出口广东): 任一源报CN且宣称非CN直接判假;
-        // 判真须至少2源一致等于宣称,单源不再判真;源间不一致判可疑。
+    fun judge(claim: String?, ipCountries: List<String>, geminiOk: Boolean?, delayMs: Int,
+              googleCountry: String? = null): Result {
+        // 最终以谷歌位置为准（用户定）：谷歌有明确出口地区时它裁决，
+        // 其它 IP 源只作参考——谷歌说宣称地区=真（哪怕 IP 源报 CN），
+        // 谷歌说别的地区=假（哪怕 IP 源全报宣称地区）。
+        // 谷歌无跳转（多为美国出口不跳地区域名）时才用多源兜底：
+        // 任一源报 CN 且宣称非 CN 判假，判真须至少 2 源一致。
+        if (claim != null && googleCountry != null) {
+            val v = when {
+                googleCountry != claim -> Verdict.FAKE
+                geminiOk == false -> Verdict.SUSPECT // 谷歌位置对但 Gemini 不支持，矛盾先可疑
+                else -> Verdict.REAL
+            }
+            return Result(v, googleCountry, System.currentTimeMillis())
+        }
         val actual = when {
             "CN" in ipCountries -> "CN"
             else -> ipCountries.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: "?"
@@ -62,21 +74,32 @@ object NodeRegionChecker {
             disconnect(); if (code in 200..399) body else null
         }
     }.getOrNull()
-    /** Google实际出口: google.com被跳到google.com.hk等地区域名说明出口在CN/HK一带。 */
+    /** 谷歌实际出口地区（最终裁决源）：google.com 跳到地区域名即谷歌认定的位置。
+     *  .com.hk 按 CN 处理（Gemini 不支持港区且此前广东出口就跳 .com.hk）；
+     *  无跳转返回 null（多为美国），由多源兜底，不硬猜。 */
     private fun googleExitCountry(): String? = runCatching {
         val c = URL("https://www.google.com/").openConnection() as HttpURLConnection
         c.connectTimeout = 4000; c.readTimeout = 4000; c.instanceFollowRedirects = false
         c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
-        val loc = c.getHeaderField("Location") ?: ""
+        val loc = (c.getHeaderField("Location") ?: "").lowercase()
         c.disconnect()
         when {
             loc.contains("google.com.hk") -> "CN"
             loc.contains("google.co.jp") -> "JP"
             loc.contains("google.com.sg") -> "SG"
+            loc.contains("google.com.tw") -> "TW"
+            loc.contains("google.co.kr") -> "KR"
+            loc.contains("google.com.au") -> "AU"
+            loc.contains("google.co.uk") -> "GB"
+            loc.contains("google.de") -> "DE"
+            loc.contains("google.fr") -> "FR"
+            loc.contains("google.ca") -> "CA"
+            loc.contains("google.com.br") -> "BR"
+            loc.contains("google.co.in") -> "IN"
             else -> null
         }
     }.getOrNull()
-    /** 当前出口探活（调用前已切到目标节点）。四源: ipinfo/ip.sb/cloudflare/Google跳转。 */
+    /** 当前出口探活（调用前已切到目标节点）。谷歌位置最终裁决，ipinfo/ip.sb/cloudflare 兜底。 */
     fun probe(name: String, delayMs: Int): Result {
         val countries = mutableListOf<String>()
         get("https://ipinfo.io/json")?.let { runCatching { JSONObject(it).optString("country") }.getOrNull()?.takeIf { s -> s.isNotBlank() }?.let(countries::add) }
@@ -85,12 +108,12 @@ object NodeRegionChecker {
             body.lineSequence().firstOrNull { it.startsWith("loc=") }?.substringAfter("loc=")?.trim()
                 ?.takeIf { it.length == 2 }?.let(countries::add)
         }
-        googleExitCountry()?.let(countries::add)
+        val google = googleExitCountry() // 谷歌单独传，最终裁决，不混进多源投票
         val gemini = get("https://gemini.google.com")?.let {
             !it.contains("not available", true) && !it.contains("not supported in your country", true) &&
                 !it.contains("isn't currently supported", true) && !it.contains("不支持此国家") && !it.contains("地区不支持")
         }
-        return judge(claimed(name), countries, gemini, delayMs)
+        return judge(claimed(name), countries, gemini, delayMs, google)
     }
     private fun prefs(c: Context) = c.getSharedPreferences("node_region", Context.MODE_PRIVATE)
     // 地区范围：自动组只从所选地区选。SG/JP/US 任意组合，默认全选。

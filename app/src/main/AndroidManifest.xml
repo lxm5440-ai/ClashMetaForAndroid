@@ -95,14 +95,17 @@
             </intent-filter>
             <intent-filter>
                 <action android:name="com.github.metacubex.clash.meta.action.START_CLASH" />
+                <action android:name="com.github.metacubex.clash.meta.action.START" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <intent-filter>
                 <action android:name="com.github.metacubex.clash.meta.action.STOP_CLASH" />
+                <action android:name="com.github.metacubex.clash.meta.action.STOP" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <intent-filter>
                 <action android:name="com.github.metacubex.clash.meta.action.TOGGLE_CLASH" />
+                <action android:name="com.github.metacubex.clash.meta.action.TOGGLE" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
@@ -172,6 +175,11 @@
             android:configChanges="uiMode"
             android:exported="false"
             android:label="@string/override" />
+        <activity
+            android:name=".AdvancedActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:label="自定义规则与连接排查" />
         <activity
             android:name=".MetaFeatureSettingsActivity"
             android:configChanges="uiMode"

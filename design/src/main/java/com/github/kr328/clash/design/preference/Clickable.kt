@@ -7,6 +7,7 @@ import androidx.annotation.StringRes
 import com.github.kr328.clash.common.compat.getDrawableCompat
 import com.github.kr328.clash.design.databinding.PreferenceClickableBinding
 import com.github.kr328.clash.design.util.layoutInflater
+import com.github.kr328.clash.design.util.orionIconChip
 
 interface ClickablePreference : Preference {
     var title: CharSequence
@@ -30,8 +31,8 @@ fun PreferenceScreen.clickable(
         override var icon: Drawable?
             get() = binding.iconView.background
             set(value) {
-                binding.iconView.background = value
-                binding.iconView.visibility = if (value == null) View.GONE else View.VISIBLE
+                binding.iconView.background = context.orionIconChip(value)
+                binding.iconView.visibility = if (value == null) View.INVISIBLE else View.VISIBLE
             }
         override var title: CharSequence
             get() = binding.titleView.text

@@ -1,67 +1,80 @@
 package com.github.kr328.clash
 
 import android.content.Context
-import android.os.Build
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Stores the airport panel address and login. The password is encrypted with an
- * AES key that lives in the Android Keystore, so it never sits on disk in plain text.
+ * Per-profile airport website shortcut + subscription update log.
+ *
+ * The old airport account login (panel + email + password, one-click
+ * login-and-update) was removed: panels commonly put a captcha in front
+ * of the login API, and the single global account made two profiles end
+ * up sharing one subscription link. Subscription updates now always use
+ * each profile's own link. Any previously saved account data and its
+ * keystore key are wiped on first use after the upgrade.
  */
 class AirportStore(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences("airport_account", Context.MODE_PRIVATE)
 
-    var panelUrl: String
-        get() = prefs.getString("url", "") ?: ""
-        set(value) {
-            prefs.edit().putString("url", value).apply()
-        }
+    init {
+        purgeLegacyAccount()
+    }
 
-    /** Airport website shortcut, filled by the user, stored only on this phone. */
-    var siteUrl: String
-        get() = prefs.getString("site_url", "") ?: ""
-        set(value) {
-            prefs.edit().putString("site_url", value).apply()
+    private fun purgeLegacyAccount() {
+        val editor = prefs.edit()
+        var dirty = false
+        for (key in listOf("url", "email", "pwd")) {
+            if (prefs.contains(key)) {
+                editor.remove(key)
+                dirty = true
+            }
         }
+        if (dirty) editor.apply()
+        try {
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            if (store.containsAlias(LEGACY_ALIAS)) store.deleteEntry(LEGACY_ALIAS)
+        } catch (e: Exception) {
+            // Best effort only; the encrypted value is already gone.
+        }
+    }
 
-    /** Each profile (config) binds its own airport website + display name. */
+    /**
+     * Website shortcut bound to one profile, so switching profiles on the
+     * home page switches the shortcut with it instead of sharing one.
+     * A legacy global shortcut is adopted by the first real profile that
+     * asks for it, then cleared so it cannot leak into other profiles.
+     */
     fun siteFor(profileKey: String): String {
-        val own = prefs.getString("site_" + profileKey, null)
-        if (own != null) return own
-
-        // One-time migration: the old single site belongs to the first profile seen.
-        val legacy = siteUrl
-        if (legacy.isNotEmpty()) {
-            prefs.edit().putString("site_" + profileKey, legacy).remove("site_url").apply()
+        val own = prefs.getString("site_url_$profileKey", "") ?: ""
+        if (own.isNotEmpty()) return own
+        val legacy = prefs.getString("site_url", "") ?: ""
+        if (legacy.isNotEmpty() && profileKey != "default") {
+            prefs.edit()
+                .putString("site_url_$profileKey", legacy)
+                .remove("site_url")
+                .apply()
             return legacy
         }
         return ""
     }
 
     fun setSiteFor(profileKey: String, url: String) {
-        prefs.edit().putString("site_" + profileKey, url).apply()
+        val editor = prefs.edit()
+        if (url.isEmpty()) editor.remove("site_url_$profileKey")
+        else editor.putString("site_url_$profileKey", url)
+        editor.apply()
     }
 
     fun siteNameFor(profileKey: String): String =
-        prefs.getString("site_name_" + profileKey, "") ?: ""
+        prefs.getString("site_name_$profileKey", "") ?: ""
 
     fun setSiteNameFor(profileKey: String, name: String) {
-        prefs.edit().putString("site_name_" + profileKey, name).apply()
+        val editor = prefs.edit()
+        if (name.isEmpty()) editor.remove("site_name_$profileKey")
+        else editor.putString("site_name_$profileKey", name)
+        editor.apply()
     }
-
-    var email: String
-        get() = prefs.getString("email", "") ?: ""
-        set(value) {
-            prefs.edit().putString("email", value).apply()
-        }
 
     var lastAuto: Long
         get() = prefs.getLong("last_auto", 0L)
@@ -85,75 +98,7 @@ class AirportStore(context: Context) {
 
     fun readUpdateLog(): String = prefs.getString("update_log", "") ?: ""
 
-    fun hasPassword(): Boolean = readPassword() != null
-
-    fun savePassword(plain: String) {
-        prefs.edit().putString("pwd", encrypt(plain)).apply()
-    }
-
-    fun clearPassword() {
-        prefs.edit().remove("pwd").apply()
-    }
-
-    fun readPassword(): String? {
-        val saved = prefs.getString("pwd", null) ?: return null
-
-        return try {
-            decrypt(saved)
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    private fun key(): SecretKey {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            throw UnsupportedOperationException("Android 6.0 or later is required")
-        }
-
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val existing = store.getKey(ALIAS, null) as? SecretKey
-
-        if (existing != null) return existing
-
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-
-        generator.init(
-            KeyGenParameterSpec.Builder(
-                ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-        )
-
-        return generator.generateKey()
-    }
-
-    private fun encrypt(plain: String): String {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-
-        val iv = cipher.iv
-        val data = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
-
-        return Base64.encodeToString(iv + data, Base64.NO_WRAP)
-    }
-
-    private fun decrypt(saved: String): String {
-        val all = Base64.decode(saved, Base64.NO_WRAP)
-        val iv = all.copyOfRange(0, 12)
-        val data = all.copyOfRange(12, all.size)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
-
-        return String(cipher.doFinal(data), Charsets.UTF_8)
-    }
-
     companion object {
-        private const val ALIAS = "clash_airport_account"
+        private const val LEGACY_ALIAS = "clash_airport_account"
     }
 }

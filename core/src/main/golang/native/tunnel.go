@@ -105,6 +105,16 @@ func updateProvider(completable unsafe.Pointer, pType C.c_string, name C.c_strin
 	}(C.GoString(pType), C.GoString(name))
 }
 
+//export queryConnections
+func queryConnections() *C.char {
+	return marshalJson(tunnel.QueryConnections())
+}
+
+//export closeAllConnections
+func closeAllConnections() {
+	tunnel.CloseAllConnections()
+}
+
 //export suspend
 func suspend(suspended C.int) {
 	tunnel.Suspend(suspended != 0)

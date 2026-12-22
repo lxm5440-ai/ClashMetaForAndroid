@@ -17,7 +17,7 @@ class ActivityBarLayout @JvmOverloads constructor(
     init {
         alpha = 0.96f
 
-        setBackgroundColor(context.resolveThemedColor(android.R.attr.windowBackground))
+        setBackgroundColor(context.resolveThemedColor(com.github.kr328.clash.design.R.attr.colorOrionPageTop))
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {

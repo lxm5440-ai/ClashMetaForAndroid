@@ -18,6 +18,16 @@
         <item name="colorControlNormal">@color/orion_title</item>
         <item name="colorClashStopped">@color/color_light_clash_stopped</item>
         <item name="colorControlDisabled">@color/color_light_control_disabled</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">@color/orion_title</item>
+        <item name="orionPageBackground">@drawable/bg_orion_main</item>
+        <item name="orionRowBackground">@drawable/bg_orion_row</item>
+        <item name="orionChipBackground">@drawable/bg_orion_chip</item>
+        <item name="orionIconChipBackground">@drawable/bg_orion_icon_chip</item>
+        <item name="orionTopIconBackground">@drawable/bg_orion_top_icon</item>
+        <item name="orionPopupBackground">@drawable/bg_orion_popup</item>
+        <item name="colorOrionPageTop">@color/orion_page_top_light</item>
+        <item name="colorOrionSubText">@color/orion_sub</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
@@ -40,6 +50,15 @@
         <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorSurface">@color/color_dark_surface</item>
         <item name="colorControlDisabled">@color/color_dark_control_disabled</item>
+        <item name="colorOnSurface">@color/orion_title_dark</item>
+        <item name="orionPageBackground">@drawable/bg_orion_page_dark</item>
+        <item name="orionRowBackground">@drawable/bg_orion_row_dark</item>
+        <item name="orionChipBackground">@drawable/bg_orion_chip_dark</item>
+        <item name="orionIconChipBackground">@drawable/bg_orion_icon_chip_dark</item>
+        <item name="orionTopIconBackground">@drawable/bg_orion_top_icon_dark</item>
+        <item name="orionPopupBackground">@drawable/bg_orion_popup_dark</item>
+        <item name="colorOrionPageTop">@color/orion_page_top_dark</item>
+        <item name="colorOrionSubText">@color/orion_sub_dark</item>
         <item name="android:windowBackground">@color/color_dark_background</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
@@ -71,6 +90,16 @@
         <item name="colorControlNormal">@color/orion_title</item>
         <item name="colorClashStopped">@color/color_light_clash_stopped</item>
         <item name="colorControlDisabled">@color/color_light_control_disabled</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">@color/orion_title</item>
+        <item name="orionPageBackground">@drawable/bg_orion_main</item>
+        <item name="orionRowBackground">@drawable/bg_orion_row</item>
+        <item name="orionChipBackground">@drawable/bg_orion_chip</item>
+        <item name="orionIconChipBackground">@drawable/bg_orion_icon_chip</item>
+        <item name="orionTopIconBackground">@drawable/bg_orion_top_icon</item>
+        <item name="orionPopupBackground">@drawable/bg_orion_popup</item>
+        <item name="colorOrionPageTop">@color/orion_page_top_light</item>
+        <item name="colorOrionSubText">@color/orion_sub</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
@@ -91,6 +120,15 @@
         <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorSurface">@color/color_dark_surface</item>
         <item name="colorControlDisabled">@color/color_dark_control_disabled</item>
+        <item name="colorOnSurface">@color/orion_title_dark</item>
+        <item name="orionPageBackground">@drawable/bg_orion_page_dark</item>
+        <item name="orionRowBackground">@drawable/bg_orion_row_dark</item>
+        <item name="orionChipBackground">@drawable/bg_orion_chip_dark</item>
+        <item name="orionIconChipBackground">@drawable/bg_orion_icon_chip_dark</item>
+        <item name="orionTopIconBackground">@drawable/bg_orion_top_icon_dark</item>
+        <item name="orionPopupBackground">@drawable/bg_orion_popup_dark</item>
+        <item name="colorOrionPageTop">@color/orion_page_top_dark</item>
+        <item name="colorOrionSubText">@color/orion_sub_dark</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
@@ -122,6 +160,16 @@
         <item name="colorControlNormal">@color/orion_title</item>
         <item name="colorClashStopped">@color/color_light_clash_stopped</item>
         <item name="colorControlDisabled">@color/color_light_control_disabled</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">@color/orion_title</item>
+        <item name="orionPageBackground">@drawable/bg_orion_main</item>
+        <item name="orionRowBackground">@drawable/bg_orion_row</item>
+        <item name="orionChipBackground">@drawable/bg_orion_chip</item>
+        <item name="orionIconChipBackground">@drawable/bg_orion_icon_chip</item>
+        <item name="orionTopIconBackground">@drawable/bg_orion_top_icon</item>
+        <item name="orionPopupBackground">@drawable/bg_orion_popup</item>
+        <item name="colorOrionPageTop">@color/orion_page_top_light</item>
+        <item name="colorOrionSubText">@color/orion_sub</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
@@ -131,6 +179,13 @@
         <item name="android:textColor">?attr/colorControlNormal</item>
 
         <item name="materialAlertDialogTheme">@style/OrionAlertDialog</item>
+        <item name="shapeAppearanceSmallComponent">@style/OrionSmallShape</item>
+        <item name="materialSwitchStyle">@style/OrionSwitch</item>
+        <item name="checkboxStyle">@style/OrionCheckBox</item>
+        <item name="radioButtonStyle">@style/OrionRadioButton</item>
+        <item name="android:popupMenuStyle">@style/OrionPopupMenu</item>
+        <item name="popupMenuStyle">@style/OrionPopupMenu</item>
+        <item name="materialButtonStyle">@style/OrionButton</item>
         <item name="bottomSheetDialogTheme">@style/AppBottomSheetDialogLight</item>
         <item name="fullScreenDialogTheme">@style/AppFullScreenDialogLight</item>
     </style>
@@ -145,6 +200,15 @@
         <item name="colorSurface">@color/color_dark_surface</item>
         <item name="colorControlNormal">@android:color/white</item>
         <item name="colorControlDisabled">@color/color_dark_control_disabled</item>
+        <item name="colorOnSurface">@color/orion_title_dark</item>
+        <item name="orionPageBackground">@drawable/bg_orion_page_dark</item>
+        <item name="orionRowBackground">@drawable/bg_orion_row_dark</item>
+        <item name="orionChipBackground">@drawable/bg_orion_chip_dark</item>
+        <item name="orionIconChipBackground">@drawable/bg_orion_icon_chip_dark</item>
+        <item name="orionTopIconBackground">@drawable/bg_orion_top_icon_dark</item>
+        <item name="orionPopupBackground">@drawable/bg_orion_popup_dark</item>
+        <item name="colorOrionPageTop">@color/orion_page_top_dark</item>
+        <item name="colorOrionSubText">@color/orion_sub_dark</item>
 
         <item name="colorPrimaryDark">?attr/colorPrimary</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
@@ -155,6 +219,13 @@
         <item name="android:textColor">?attr/colorControlNormal</item>
 
         <item name="materialAlertDialogTheme">@style/OrionAlertDialog</item>
+        <item name="shapeAppearanceSmallComponent">@style/OrionSmallShape</item>
+        <item name="materialSwitchStyle">@style/OrionSwitch</item>
+        <item name="checkboxStyle">@style/OrionCheckBox</item>
+        <item name="radioButtonStyle">@style/OrionRadioButton</item>
+        <item name="android:popupMenuStyle">@style/OrionPopupMenu</item>
+        <item name="popupMenuStyle">@style/OrionPopupMenu</item>
+        <item name="materialButtonStyle">@style/OrionButton</item>
         <item name="bottomSheetDialogTheme">@style/AppBottomSheetDialogDark</item>
         <item name="fullScreenDialogTheme">@style/AppFullScreenDialogDark</item>
     </style>
@@ -172,6 +243,11 @@
     <style name="OrionDialogShape" parent="ShapeAppearance.MaterialComponents.MediumComponent">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">24dp</item>
+    </style>
+
+    <style name="OrionSmallShape" parent="ShapeAppearance.MaterialComponents.SmallComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">14dp</item>
     </style>
 
     <style name="OrionAlertDialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">

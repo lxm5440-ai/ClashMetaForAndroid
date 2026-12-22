@@ -50,6 +50,14 @@ object Clash {
         return Bridge.nativeQueryTrafficTotal()
     }
 
+    /** 实时连接快照 JSON（目标/进程/上下行/规则/链路），学 FlClash 连接视图。 */
+    fun queryConnections(): String = runCatching { Bridge.nativeQueryConnections() }
+        .getOrDefault("[]")
+
+    fun closeAllConnections() {
+        runCatching { Bridge.nativeCloseAllConnections() }
+    }
+
     fun notifyDnsChanged(dns: List<String>) {
         Bridge.nativeNotifyDnsChanged(dns.toSet().joinToString(separator = ","))
     }

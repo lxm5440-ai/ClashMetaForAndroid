@@ -7,4 +7,34 @@
         <item name="colorControlNormal">@color/color_error</item>
         <item name="android:textColor">@color/color_error</item>
     </style>
+    <style name="OrionSwitch" parent="Widget.MaterialComponents.CompoundButton.Switch">
+        <item name="trackTint">@color/orion_switch_track</item>
+        <item name="thumbTint">@color/orion_switch_thumb</item>
+    </style>
+
+    <style name="OrionCheckBox" parent="Widget.MaterialComponents.CompoundButton.CheckBox">
+        <item name="buttonTint">?attr/colorPrimary</item>
+    </style>
+
+    <style name="OrionRadioButton" parent="Widget.MaterialComponents.CompoundButton.RadioButton">
+        <item name="buttonTint">?attr/colorPrimary</item>
+    </style>
+    <style name="OrionPopupMenu" parent="Widget.MaterialComponents.PopupMenu">
+        <item name="android:popupBackground">?attr/orionPopupBackground</item>
+        <item name="android:popupElevation">8dp</item>
+    </style>
+
+    <style name="OrionButton" parent="Widget.MaterialComponents.Button">
+        <item name="cornerRadius">14dp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="OrionTextInput" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="boxCornerRadiusTopStart">14dp</item>
+        <item name="boxCornerRadiusTopEnd">14dp</item>
+        <item name="boxCornerRadiusBottomStart">14dp</item>
+        <item name="boxCornerRadiusBottomEnd">14dp</item>
+        <item name="boxStrokeColor">?attr/colorPrimary</item>
+        <item name="hintTextColor">?attr/colorOrionSubText</item>
+    </style>
 </resources>

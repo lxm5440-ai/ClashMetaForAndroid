@@ -10,8 +10,8 @@ import androidx.annotation.StyleRes
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.databinding.ComponentLargeActionLabelBinding
 import com.github.kr328.clash.design.util.layoutInflater
+import com.github.kr328.clash.design.util.orionIconChip
 import com.github.kr328.clash.design.util.resolveClickableAttrs
-import com.github.kr328.clash.design.util.selectableItemBackground
 
 class LargeActionLabel @JvmOverloads constructor(
     context: Context,
@@ -25,7 +25,7 @@ class LargeActionLabel @JvmOverloads constructor(
     var icon: Drawable?
         get() = binding.iconView.background
         set(value) {
-            binding.iconView.background = value
+            binding.iconView.background = context.orionIconChip(value)
         }
 
     var text: CharSequence?
@@ -54,7 +54,7 @@ class LargeActionLabel @JvmOverloads constructor(
         ) {
             isFocusable = focusable(true)
             isClickable = clickable(true)
-            background = background() ?: context.selectableItemBackground
+            background = background()
         }
 
         context.theme.obtainStyledAttributes(

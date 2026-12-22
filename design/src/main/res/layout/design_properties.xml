@@ -19,6 +19,7 @@
     <androidx.coordinatorlayout.widget.CoordinatorLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="?attr/orionPageBackground"
         android:paddingStart="@{self.surface.insets.start}"
         android:paddingEnd="@{self.surface.insets.end}">
 
@@ -53,7 +54,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="@dimen/item_tailing_margin"
-                        android:textAppearance="@style/TextAppearance.MaterialComponents.Body2" />
+                        android:textAppearance="@style/TextAppearance.MaterialComponents.Body2"
+                        android:textColor="?attr/colorOrionSubText" />
                 </LinearLayout>
 
                 <com.github.kr328.clash.design.view.ActionTextField
@@ -137,22 +139,24 @@
                     android:layout_marginStart="@dimen/item_tailing_margin">
 
                     <ProgressBar
-                        android:layout_width="@dimen/item_tailing_component_size"
-                        android:layout_height="@dimen/item_tailing_component_size"
+                        android:indeterminateTint="?attr/colorPrimary"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
                         android:indeterminate="true"
                         android:visibility="@{processing ? View.VISIBLE : View.GONE}" />
 
                     <ImageView
-                        android:layout_width="@dimen/item_tailing_component_size"
-                        android:layout_height="@dimen/item_tailing_component_size"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
                         android:layout_gravity="end|center_vertical"
-                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:background="?attr/orionTopIconBackground"
                         android:clickable="true"
                         android:contentDescription="@string/save"
                         android:focusable="true"
                         android:onClick="@{() -> self.requestCommit()}"
-                        android:padding="@dimen/toolbar_image_action_padding"
+                        android:padding="9dp"
                         android:src="@drawable/ic_baseline_save"
+                        android:tint="?attr/colorPrimary"
                         android:visibility="@{processing ? View.GONE : View.VISIBLE}" />
                 </FrameLayout>
             </RelativeLayout>
