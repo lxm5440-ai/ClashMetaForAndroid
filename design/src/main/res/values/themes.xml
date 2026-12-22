@@ -180,7 +180,7 @@
 
         <item name="materialAlertDialogTheme">@style/OrionAlertDialog</item>
         <item name="shapeAppearanceSmallComponent">@style/OrionSmallShape</item>
-        <item name="materialSwitchStyle">@style/OrionSwitch</item>
+        <item name="switchStyle">@style/OrionSwitch</item>
         <item name="checkboxStyle">@style/OrionCheckBox</item>
         <item name="radioButtonStyle">@style/OrionRadioButton</item>
         <item name="android:popupMenuStyle">@style/OrionPopupMenu</item>
@@ -220,7 +220,7 @@
 
         <item name="materialAlertDialogTheme">@style/OrionAlertDialog</item>
         <item name="shapeAppearanceSmallComponent">@style/OrionSmallShape</item>
-        <item name="materialSwitchStyle">@style/OrionSwitch</item>
+        <item name="switchStyle">@style/OrionSwitch</item>
         <item name="checkboxStyle">@style/OrionCheckBox</item>
         <item name="radioButtonStyle">@style/OrionRadioButton</item>
         <item name="android:popupMenuStyle">@style/OrionPopupMenu</item>
