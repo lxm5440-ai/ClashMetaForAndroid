@@ -164,7 +164,7 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Merged proxy + node card: swipe left/right to switch node -->
+                <!-- Proxy card: the only node entry (tap=manual pick, switch=auto, swipe=switch node) -->
                 <LinearLayout
                     android:id="@+id/proxyCard"
                     android:layout_width="match_parent"
@@ -529,97 +529,6 @@
                     </LinearLayout>
                 </LinearLayout>
 
-
-                <!-- Node selection card: auto/manual status + manual switch -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_orion_card"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:includeFontPadding="false"
-                            android:text="@string/orion_node_select"
-                            android:textColor="@color/orion_title"
-                            android:textSize="17sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_orion_chip"
-                            android:paddingHorizontal="12dp"
-                            android:paddingVertical="6dp"
-                            android:text="@{nodeModeText}"
-                            android:textColor="@color/orion_primary"
-                            android:textSize="12sp"
-                            android:textStyle="bold"
-                            android:visibility="@{nodeModeText != null ? View.VISIBLE : View.GONE}" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:ellipsize="end"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:text="@{currentNode != null ? currentNode : @string/orion_proxy_hint}"
-                        android:textColor="@color/orion_sub"
-                        android:textSize="14sp" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="6dp"
-                            android:layout_weight="1"
-                            android:background="@drawable/bg_orion_chip"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:foreground="?attr/selectableItemBackground"
-                            android:gravity="center"
-                            android:onClick="@{() -> self.request(Request.OpenProxy)}"
-                            android:paddingVertical="12dp"
-                            android:text="@string/orion_manual_switch"
-                            android:textColor="@color/orion_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:layout_weight="1"
-                            android:background="@drawable/bg_orion_chip"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:foreground="?attr/selectableItemBackground"
-                            android:gravity="center"
-                            android:onClick="@{() -> self.request(Request.RestoreAuto)}"
-                            android:paddingVertical="12dp"
-                            android:text="@string/orion_restore_auto"
-                            android:textColor="@color/orion_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                </LinearLayout>
 
                 <!-- Quick actions card -->
                 <LinearLayout

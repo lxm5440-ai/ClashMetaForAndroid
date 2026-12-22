@@ -240,29 +240,12 @@ object Clash {
         Bridge.nativeSetAgeSecretKey(key)
     }
 
-    fun genX25519KeyPair(): AgeKeyPair {
-        return parseAgeKeyPair(checkNotNull(Bridge.nativeGenX25519KeyPair()))
-    }
 
-    fun genHybridKeyPair(): AgeKeyPair {
-        return parseAgeKeyPair(checkNotNull(Bridge.nativeGenHybridKeyPair()))
-    }
 
     fun veritySecretKeys(vararg secretKeys: String): Boolean {
         return Bridge.nativeVeritySecretKeys(secretKeys.firstOrNull() ?: "")
     }
 
-    fun toPublicKeys(vararg secretKeys: String): List<String> {
-        return Bridge.nativeToPublicKeys(secretKeys.firstOrNull() ?: "")
-            ?.let { Json.Default.decodeFromString(ListSerializer(String.serializer()), it) }
-            ?: emptyList()
-    }
 
-    fun verityPublicKeys(vararg publicKeys: String): Boolean {
-        return Bridge.nativeVerityPublicKeys(publicKeys.firstOrNull() ?: "")
-    }
 
-    private fun parseAgeKeyPair(value: String): AgeKeyPair {
-        return Json.Default.decodeFromString(AgeKeyPair.serializer(), value)
-    }
 }

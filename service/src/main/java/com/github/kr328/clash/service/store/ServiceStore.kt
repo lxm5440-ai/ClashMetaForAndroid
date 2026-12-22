@@ -20,10 +20,8 @@ class ServiceStore(context: Context) {
         to = { it?.toString() ?: "" }
     )
 
-    var bypassPrivateNetwork: Boolean by store.boolean(
-        key = "bypass_private_network",
-        defaultValue = true
-    )
+    // Fixed safe default (settings slim-down v2.11.48), no UI entry.
+    val bypassPrivateNetwork: Boolean = true
 
     var accessControlMode: AccessControlMode by store.enum(
         key = "access_control_mode",
@@ -36,30 +34,20 @@ class ServiceStore(context: Context) {
         defaultValue = emptySet()
     )
 
-    var dnsHijacking by store.boolean(
-        key = "dns_hijacking",
-        defaultValue = true
-    )
+    // Fixed safe default (settings slim-down v2.11.48), no UI entry.
+    val dnsHijacking: Boolean = true
 
-    var systemProxy by store.boolean(
-        key = "system_proxy",
-        defaultValue = true
-    )
+    // Fixed safe default (settings slim-down v2.11.48), no UI entry.
+    val systemProxy: Boolean = true
 
-    var allowBypass by store.boolean(
-        key = "allow_bypass",
-        defaultValue = true
-    )
+    // Fixed safe default (settings slim-down v2.11.48), no UI entry.
+    val allowBypass: Boolean = true
 
-    var allowIpv6 by store.boolean(
-        key = "allow_ipv6",
-        defaultValue = false
-    )
+    // Fixed safe default (settings slim-down v2.11.48), no UI entry.
+    val allowIpv6: Boolean = false
 
-    var tunStackMode by store.string(
-        key = "tun_stack_mode",
-        defaultValue = "mips"
-    )
+    // Fixed safe default (settings slim-down v2.11.48), no UI entry.
+    val tunStackMode: String = "mips"
 
     var dynamicNotification by store.boolean(
         key = "dynamic_notification",

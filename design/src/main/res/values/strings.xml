@@ -127,7 +127,8 @@
     <string name="override">Override</string>
     <string name="advanced_rules_connections">Custom Rules &amp; Connections</string>
 
-    <string name="auto_restart">Auto Restart</string>
+    <string name="auto_restart">Auto Recover After Boot/Update</string>
+    <string name="common_settings">Common Settings</string>
     <string name="allow_clash_auto_restart">Allow clash auto restart</string>
 
     <string name="route_system_traffic">Route System Traffic</string>

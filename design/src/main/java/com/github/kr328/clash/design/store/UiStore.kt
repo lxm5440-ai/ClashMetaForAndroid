@@ -27,19 +27,14 @@ class UiStore(context: Context) {
         values = DarkMode.values()
     )
 
-    var hideAppIcon: Boolean by store.boolean(
-        key = "hide_app_icon",
-        defaultValue = context.packageManager.getComponentEnabledSetting(context.mainActivityAlias)
+    val hideAppIcon: Boolean = false
             .let { state ->
                 state != PackageManager.COMPONENT_ENABLED_STATE_ENABLED &&
                         state != PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
             },
     )
 
-    var hideFromRecents: Boolean by store.boolean(
-        key = "hide_from_recents",
-        defaultValue = false,
-    )
+    val hideFromRecents: Boolean = false
 
     var proxyExcludeNotSelectable by store.boolean(
         key = "proxy_exclude_not_selectable",

@@ -1,9 +1,4 @@
 package com.github.kr328.clash.core.model
 
-import kotlinx.serialization.Serializable
-
-@Serializable
-data class AgeKeyPair(
-    val secretKey: String,
-    val publicKey: String
-)
+// Removed in v2.11.48 settings slim-down. Kept as an empty file because
+// the GitHub connector snapshot push cannot delete files in one commit.

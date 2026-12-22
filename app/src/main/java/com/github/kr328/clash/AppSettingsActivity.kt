@@ -1,25 +1,46 @@
 package com.github.kr328.clash
 
-import android.content.ComponentName
 import android.content.pm.PackageManager
 import com.github.kr328.clash.common.util.componentName
+import com.github.kr328.clash.common.util.intent
+import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.design.AppSettingsDesign
 import com.github.kr328.clash.design.model.Behavior
 import com.github.kr328.clash.design.store.UiStore.Companion.mainActivityAlias
 import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.util.ApplicationObserver
+import com.github.kr328.clash.util.withClash
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
 
+// 常用设置 (v2.11.48): only the 11 settings that are actually used.
+// Network/Override/Meta pages were removed; their other options are
+// fixed to safe defaults or dropped (see 设置选项去留清单).
 class AppSettingsActivity : BaseActivity<AppSettingsDesign>(), Behavior {
     override suspend fun main() {
+        // 隐藏图标入口已删: make sure the launcher icon is visible again
+        // even if it was hidden before this version.
+        packageManager.setComponentEnabledSetting(
+            mainActivityAlias,
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            PackageManager.DONT_KILL_APP
+        )
+
+        val configuration = withClash { queryOverride(Clash.OverrideSlot.Persist) }
+
+        defer {
+            withClash {
+                patchOverride(Clash.OverrideSlot.Persist, configuration)
+            }
+        }
+
         val design = AppSettingsDesign(
             this,
             uiStore,
             ServiceStore(this),
             this,
             clashRunning,
-            ::onHideIconChange,
+            configuration,
         )
 
         setContentDesign(design)
@@ -34,8 +55,13 @@ class AppSettingsActivity : BaseActivity<AppSettingsDesign>(), Behavior {
                     }
                 }
                 design.requests.onReceive {
-                    ApplicationObserver.createdActivities.forEach {
-                        it.recreate()
+                    when (it) {
+                        AppSettingsDesign.Request.ReCreateAllActivities ->
+                            ApplicationObserver.createdActivities.forEach { activity ->
+                                activity.recreate()
+                            }
+                        AppSettingsDesign.Request.StartAccessControlList ->
+                            startActivity(AccessControlActivity::class.intent)
                     }
                 }
             }
@@ -62,17 +88,4 @@ class AppSettingsActivity : BaseActivity<AppSettingsDesign>(), Behavior {
                 PackageManager.DONT_KILL_APP,
             )
         }
-
-    private fun onHideIconChange(hide: Boolean) {
-        val newState = if (hide) {
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        } else {
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        }
-        packageManager.setComponentEnabledSetting(
-            mainActivityAlias,
-            newState,
-            PackageManager.DONT_KILL_APP
-        )
-    }
 }

@@ -21,8 +21,8 @@ import (
 )
 
 var processors = []processor{
-	patchExternalController, // must before patchOverride, so we only apply ExternalController in Override settings
 	patchOverride,
+	patchExternalController, // after override: external controller is always forced empty (v2.11.48)
 	patchGeneral,
 	patchProfile,
 	patchDns,

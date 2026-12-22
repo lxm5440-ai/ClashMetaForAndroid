@@ -161,30 +161,15 @@
             android:exported="false"
             android:label="@string/settings" />
         <activity
-            android:name=".NetworkSettingsActivity"
-            android:configChanges="uiMode"
-            android:exported="false"
-            android:label="@string/network" />
-        <activity
             android:name=".AppSettingsActivity"
             android:configChanges="uiMode"
             android:exported="false"
-            android:label="@string/app" />
-        <activity
-            android:name=".OverrideSettingsActivity"
-            android:configChanges="uiMode"
-            android:exported="false"
-            android:label="@string/override" />
+            android:label="@string/common_settings" />
         <activity
             android:name=".AdvancedActivity"
             android:configChanges="uiMode"
             android:exported="false"
             android:label="自定义规则与连接排查" />
-        <activity
-            android:name=".MetaFeatureSettingsActivity"
-            android:configChanges="uiMode"
-            android:exported="false"
-            android:label="@string/meta_features" />
         <activity
             android:name=".AccessControlActivity"
             android:configChanges="uiMode"
