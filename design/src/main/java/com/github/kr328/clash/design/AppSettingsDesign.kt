@@ -3,7 +3,6 @@ package com.github.kr328.clash.design
 import android.content.Context
 import android.view.View
 import com.github.kr328.clash.core.model.ConfigurationOverride
-import com.github.kr328.clash.core.model.LogMessage
 import com.github.kr328.clash.design.databinding.DesignSettingsCommonBinding
 import com.github.kr328.clash.design.model.Behavior
 import com.github.kr328.clash.design.model.DarkMode
@@ -14,11 +13,11 @@ import com.github.kr328.clash.design.util.applyFrom
 import com.github.kr328.clash.design.util.bindAppBarElevation
 import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.root
-import com.github.kr328.clash.service.model.AccessControlMode
 import com.github.kr328.clash.service.store.ServiceStore
 import kotlinx.coroutines.launch
 
-// 常用设置: 11 items only (v2.11.48 settings slim-down).
+// 常用设置: 5 items only (v2.11.50). Others removed from here,
+// defaults unchanged; IPv6 lives in 排查 (AdvancedActivity).
 class AppSettingsDesign(
     context: Context,
     uiStore: UiStore,
@@ -44,12 +43,20 @@ class AppSettingsDesign(
 
         binding.scrollRoot.bindAppBarElevation(binding.activityBarLayout)
 
-        val booleanValues: Array<Boolean?> = arrayOf(null, true, false)
-        val booleanValuesText: Array<Int> = arrayOf(
-            R.string.dont_modify,
-            R.string.enabled,
-            R.string.disabled
-        )
+        // 允许局域网连接: null = 未设置 = 关; 开关真接核心 allow-lan
+        val lan = object {
+            var enabled: Boolean
+                get() = configuration.allowLan == true
+                set(value) { configuration.allowLan = value }
+        }
+        val lanIp = runCatching {
+            java.net.NetworkInterface.getNetworkInterfaces().toList()
+                .filter { it.isUp && !it.isLoopback }
+                .flatMap { it.inetAddresses.toList() }
+                .firstOrNull { it is java.net.Inet4Address && it.isSiteLocalAddress }
+                ?.hostAddress
+        }.getOrNull() ?: "本机IP"
+        val lanPort = configuration.mixedPort ?: 7890
 
         val screen = preferenceScreen(context) {
             category(R.string.app)
@@ -83,7 +90,9 @@ class AppSettingsDesign(
                 title = R.string.show_traffic,
                 summary = R.string.show_traffic_summary
             ) {
+                // 运行中锁定是故意的: 通知栏流量开关要重启服务才生效
                 enabled = !running
+                if (running) summary = "运行中不能改，停了 Clash 再改"
             }
 
             category(R.string.network)
@@ -95,82 +104,15 @@ class AppSettingsDesign(
                 summary = R.string.routing_via_vpn_service
             ) {
                 enabled = !running
+                if (running) summary = "运行中不能改，停了 Clash 再改"
             }
 
-            selectableList(
-                value = srvStore::accessControlMode,
-                values = AccessControlMode.values(),
-                valuesText = arrayOf(
-                    R.string.allow_all_apps,
-                    R.string.allow_selected_apps,
-                    R.string.deny_selected_apps
-                ),
-                title = R.string.access_control_mode,
+            switch(
+                value = lan::enabled,
+                title = R.string.allow_lan,
             ) {
-                enabled = !running
+                summary = "电脑/平板填代理 $lanIp:$lanPort 就能共享上网；不用时关着"
             }
-
-            clickable(
-                title = R.string.access_control_packages,
-                summary = R.string.access_control_packages_summary,
-            ) {
-                clicked {
-                    requests.trySend(Request.StartAccessControlList)
-                }
-            }
-
-            category(R.string.dns)
-
-            selectableList(
-                value = configuration::logLevel,
-                values = arrayOf(
-                    null,
-                    LogMessage.Level.Info,
-                    LogMessage.Level.Warning,
-                    LogMessage.Level.Error,
-                    LogMessage.Level.Debug,
-                    LogMessage.Level.Silent,
-                ),
-                valuesText = arrayOf(
-                    R.string.dont_modify,
-                    R.string.info,
-                    R.string.warning,
-                    R.string.error,
-                    R.string.debug,
-                    R.string.silent,
-                ),
-                title = R.string.log_level,
-            )
-
-            editableTextList(
-                value = configuration.dns::nameServer,
-                adapter = TextAdapter.String,
-                title = R.string.name_server,
-                placeholder = R.string.dont_modify,
-            )
-
-            editableTextList(
-                value = configuration.dns::fakeIpFilter,
-                adapter = TextAdapter.String,
-                title = R.string.fakeip_filter,
-                placeholder = R.string.dont_modify,
-            )
-
-            category(R.string.meta_features)
-
-            selectableList(
-                value = configuration::unifiedDelay,
-                values = booleanValues,
-                valuesText = booleanValuesText,
-                title = R.string.unified_delay,
-            )
-
-            selectableList(
-                value = configuration::tcpConcurrent,
-                values = booleanValues,
-                valuesText = booleanValuesText,
-                title = R.string.tcp_concurrent,
-            )
         }
 
         binding.content.addView(screen.root)

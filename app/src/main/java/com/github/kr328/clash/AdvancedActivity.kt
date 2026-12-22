@@ -12,6 +12,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.github.kr328.clash.common.constants.Intents
+import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.util.withClash
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
@@ -95,6 +96,54 @@ class AdvancedActivity : Activity(), CoroutineScope by MainScope() {
             }
         })
         root.addView(connText)
+
+        root.addView(title("IPv6（新版网络地址）"))
+        root.addView(hint("关着更稳，开了可能漏真实地址/变慢。默认关，一般不用开。"))
+        val ipv6Btn = button("IPv6：读取中…") { }
+        root.addView(ipv6Btn)
+        fun refreshIpv6() {
+            launch {
+                val on = runCatching {
+                    withClash { queryOverride(Clash.OverrideSlot.Persist) }.ipv6 == true
+                }.getOrDefault(false)
+                ipv6Btn.text = if (on) "IPv6：开（点按关掉）" else "IPv6：关（点按打开）"
+                ipv6Btn.setOnClickListener {
+                    launch {
+                        runCatching {
+                            withClash {
+                                val cfg = queryOverride(Clash.OverrideSlot.Persist)
+                                cfg.ipv6 = !on
+                                patchOverride(Clash.OverrideSlot.Persist, cfg)
+                            }
+                        }.onSuccess {
+                            Toast.makeText(this@AdvancedActivity,
+                                "IPv6 已${if (!on) "开" else "关"}，重启 Clash 生效",
+                                Toast.LENGTH_SHORT).show()
+                            refreshIpv6()
+                        }.onFailure {
+                            Toast.makeText(this@AdvancedActivity,
+                                "改失败：${it.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+        refreshIpv6()
+
+        root.addView(title("出口位置 / IP 分析"))
+        root.addView(hint(
+            "查出口在哪、判假节点，以谷歌位置为准。节点名字写新加坡/日本/美国，" +
+                "谷歌却显示中国，就是假节点，会被自动拉黑切走。"
+        ))
+
+        root.addView(title("其他术语（一般不用改）"))
+        root.addView(hint(
+            "域名解析服务器（Name Server）：把网址翻成地址的服务器，用默认就行。\n" +
+                "假IP过滤（FakeIP）：让应用先拿到假地址、真解析走节点，防泄露，用默认。\n" +
+                "测速统一口径（统一延迟）：测速时统一算法，数字更可比，用默认。\n" +
+                "同时连多个节点（TCP并发）：连接时多路齐发、谁快用谁，用默认。\n" +
+                "日志级别：排查问题时才调详细，平时不用动。"
+        ))
 
         root.addView(title("自动化接口（给 AP / Tasker）"))
         root.addView(hint(
