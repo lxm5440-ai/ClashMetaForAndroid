@@ -65,7 +65,6 @@ subprojects {
             resValue("integer", "release_code", "$versionCode")
 
             ndk {
-                abiFilters += listOf("arm64-v8a")
             }
 
             externalNativeBuild {
