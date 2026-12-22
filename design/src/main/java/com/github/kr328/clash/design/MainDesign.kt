@@ -495,10 +495,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
                     R.id.action_providers -> request(Request.OpenProviders)
                     R.id.action_logs -> request(Request.OpenLogs)
                     R.id.action_settings -> request(Request.OpenSettings)
-                    R.id.action_help -> request(Request.OpenHelp)
                     R.id.action_about -> request(Request.OpenAbout)
-                    R.id.action_change_background -> request(Request.ChangeBackground)
-                    R.id.action_restore_background -> request(Request.RestoreBackground)
                     else -> return@setOnMenuItemClickListener false
                 }
                 true
