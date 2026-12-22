@@ -13,6 +13,10 @@ import android.widget.TextView
 import android.widget.Toast
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.core.Clash
+import com.github.kr328.clash.core.model.LogMessage
+import com.github.kr328.clash.service.model.AccessControlMode
+import com.github.kr328.clash.service.store.ServiceStore
+import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.util.withClash
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
@@ -144,6 +148,90 @@ class AdvancedActivity : Activity(), CoroutineScope by MainScope() {
                 "同时连多个节点（TCP并发）：连接时多路齐发、谁快用谁，用默认。\n" +
                 "日志级别：排查问题时才调详细，平时不用动。"
         ))
+
+        root.addView(title("特定需要才改（排查）"))
+        root.addView(hint("平时不用动。某个应用不想走代理、日志看不清、DNS 被污染时才改这里。"))
+        val store = ServiceStore(this)
+        val acBtn = button("") { }
+        fun refreshAc() {
+            acBtn.text = "访问控制模式：" + when (store.accessControlMode) {
+                AccessControlMode.AcceptAll -> "全部应用走代理（点按切换）"
+                AccessControlMode.AcceptSelected -> "只有选中的应用走代理（点按切换）"
+                AccessControlMode.DenySelected -> "选中的应用不走代理（点按切换）"
+            }
+        }
+        acBtn.setOnClickListener {
+            val modes = AccessControlMode.values()
+            store.accessControlMode = modes[(modes.indexOf(store.accessControlMode) + 1) % modes.size]
+            refreshAc()
+            Toast.makeText(this, "重启 Clash 生效", Toast.LENGTH_SHORT).show()
+        }
+        refreshAc(); root.addView(acBtn)
+        root.addView(button("访问控制应用包列表（选哪些应用）") {
+            startActivity(AccessControlActivity::class.intent)
+        })
+        val logBtn = button("") { }
+        fun refreshLog() {
+            launch {
+                val lv = runCatching {
+                    withClash { queryOverride(Clash.OverrideSlot.Persist) }.logLevel
+                }.getOrNull()
+                logBtn.text = "日志级别：${lv ?: "默认"}（点按切换，排查才调详细）"
+                logBtn.setOnClickListener {
+                    launch {
+                        runCatching {
+                            withClash {
+                                val cfg = queryOverride(Clash.OverrideSlot.Persist)
+                                cfg.logLevel = when (cfg.logLevel) {
+                                    null -> LogMessage.Level.Debug
+                                    LogMessage.Level.Debug -> LogMessage.Level.Info
+                                    LogMessage.Level.Info -> LogMessage.Level.Warning
+                                    else -> null
+                                }
+                                patchOverride(Clash.OverrideSlot.Persist, cfg)
+                            }
+                        }
+                        refreshLog()
+                    }
+                }
+            }
+        }
+        refreshLog(); root.addView(logBtn)
+        root.addView(hint("域名解析服务器（Name Server）：一行一个，空着用订阅默认。假IP过滤：一行一个域名，这些域名不走假IP。改完点保存，重启 Clash 生效。"))
+        val dnsEdit = EditText(this).apply {
+            hint = "域名解析服务器，一行一个（空=默认）"; minLines = 2
+            setTextColor(titleColor); setHintTextColor(subColor)
+        }
+        val fakeEdit = EditText(this).apply {
+            hint = "假IP过滤域名，一行一个（空=默认）"; minLines = 2
+            setTextColor(titleColor); setHintTextColor(subColor)
+        }
+        root.addView(dnsEdit); root.addView(fakeEdit)
+        launch {
+            runCatching {
+                val cfg = withClash { queryOverride(Clash.OverrideSlot.Persist) }
+                dnsEdit.setText(cfg.dns.nameServer?.joinToString("\n") ?: "")
+                fakeEdit.setText(cfg.dns.fakeIpFilter?.joinToString("\n") ?: "")
+            }
+        }
+        root.addView(button("保存 DNS 设置") {
+            launch {
+                runCatching {
+                    withClash {
+                        val cfg = queryOverride(Clash.OverrideSlot.Persist)
+                        cfg.dns.nameServer = dnsEdit.text.toString().lines()
+                            .map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { null }
+                        cfg.dns.fakeIpFilter = fakeEdit.text.toString().lines()
+                            .map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { null }
+                        patchOverride(Clash.OverrideSlot.Persist, cfg)
+                    }
+                }.onSuccess {
+                    Toast.makeText(this@AdvancedActivity, "已保存，重启 Clash 生效", Toast.LENGTH_SHORT).show()
+                }.onFailure {
+                    Toast.makeText(this@AdvancedActivity, "保存失败：${it.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        })
 
         root.addView(title("自动化接口（给 AP / Tasker）"))
         root.addView(hint(

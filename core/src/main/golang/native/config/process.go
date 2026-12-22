@@ -55,6 +55,9 @@ func patchExternalController(cfg *config.RawConfig, _ string) error {
 }
 
 func patchGeneral(cfg *config.RawConfig, profileDir string) error {
+	// 必须开的写死开、入口隐藏 (v2.11.50): 测速统一口径 + 同时连多个节点
+	cfg.UnifiedDelay = true
+	cfg.TCPConcurrent = true
 	cfg.Interface = ""
 	cfg.RoutingMark = 0
 	if cfg.ExternalController != "" || cfg.ExternalControllerTLS != "" {
@@ -83,6 +86,13 @@ func patchDns(cfg *config.RawConfig, _ string) error {
 		cfg.ClashForAndroid.AppendSystemDNS = true
 	}
 
+	// FakeIP 增强必须开: 订阅 DNS 开着但模式不对也强制 FakeIP
+	if cfg.DNS.EnhancedMode != C.DNSFakeIP {
+		cfg.DNS.EnhancedMode = C.DNSFakeIP
+		if cfg.DNS.FakeIPRange == "" {
+			cfg.DNS.FakeIPRange = defaultFakeIPRange
+		}
+	}
 	if cfg.ClashForAndroid.AppendSystemDNS {
 		cfg.DNS.NameServer = append(cfg.DNS.NameServer, "system://")
 	}
