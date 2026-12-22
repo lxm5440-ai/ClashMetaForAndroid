@@ -96,12 +96,12 @@
     <string name="update_time">更新时间</string>
     <string name="package_name">应用包名称</string>
     <string name="install_time">安装时间</string>
-    <string name="clash_meta_for_android">Clash Meta for Android</string>
+    <string name="clash_meta_for_android">Clash</string>
     <string name="feedback">反馈</string>
     <string name="github_issues">Github Issues</string>
     <string name="tips_properties"><![CDATA[仅接受 <strong>Clash 配置文件</strong>(包含<strong>代理</strong>/<strong>规则</strong>)]]></string>
     <string name="loading">载入中</string>
-    <string name="tips_help"><![CDATA[Clash Meta for Android 是一个<strong>免费软件</strong>并且我们<strong>不</strong>为其提供任何服务, <strong>请务必不要反馈非应用自身引起的问题</strong>]]></string>
+    <string name="tips_help"><![CDATA[Clash 是一个<strong>免费软件</strong>并且我们<strong>不</strong>为其提供任何服务, <strong>请务必不要反馈非应用自身引起的问题</strong>]]></string>
     <string name="donate">捐赠</string>
     <string name="allow_all_apps">允许所有应用</string>
     <string name="allow_selected_apps">仅允许已选择的应用</string>
@@ -234,7 +234,7 @@
     <string name="mode_switch_tips">仅在本次会话中有效</string>
     <string name="import_">导入</string>
     <string name="sources">源代码</string>
-    <string name="clash_meta_core">Clash Meta 核心</string>
+    <string name="clash_meta_core">Clash 核心</string>
     <string name="name_server_policy">Name Server 策略</string>
     <string name="block_loopback">阻止本地回环</string>
     <string name="block_loopback_summary">阻止本地回环连接</string>
@@ -243,8 +243,8 @@
     <string name="allow_bypass_summary">允许其他应用绕过 VPN</string>
     <string name="allow_ipv6">允许 Ipv6</string>
     <string name="allow_ipv6_summary">关着更稳，开了可能漏真实地址/变慢</string>
-    <string name="clash_meta_wiki">Clash Meta Wiki</string>
-    <string name="meta_features">Meta 特性</string>
+    <string name="clash_meta_wiki">Clash Wiki</string>
+    <string name="meta_features">特性</string>
     <string name="unified_delay">测速统一口径（统一延迟）</string>
     <string name="geodata_mode">Geodata 模式</string>
     <string name="tcp_concurrent">同时连多个节点（TCP并发）</string>
@@ -277,8 +277,8 @@
     <string name="toast_profile_updated_complete">更新配置 %s 成功</string>
     <string name="toast_profile_updated_failed">更新配置 %1$s 失败：%2$s</string>
     <string name="external_control_activity">外部控制</string>
-    <string name="external_control_started">Clash.Meta 服务已启动</string>
-    <string name="external_control_stopped">Clash.Meta 服务已停止</string>
+    <string name="external_control_started">Clash 服务已启动</string>
+    <string name="external_control_stopped">Clash 服务已停止</string>
     <string name="import_from_qr_no_permission">相机权限受限，请前往设置开启。</string>
     <string name="import_from_qr_exception">发生系统未知异常，操作失败。</string>
 
@@ -304,7 +304,7 @@
     <string name="orion_forever">长期有效</string>
     <string name="orion_add_profile">请先添加订阅配置</string>
     <string name="orion_day_unit">%1$d 天</string>
-    <string name="orion_title">Clash Meta</string>
+    <string name="orion_title">Clash</string>
     <string name="orion_refresh_started">正在更新订阅…</string>
     <string name="orion_refresh_ok">订阅已更新</string>
     <string name="orion_refresh_fail">更新失败，请检查网络</string>

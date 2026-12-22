@@ -49,13 +49,21 @@ class AppSettingsDesign(
                 get() = configuration.allowLan == true
                 set(value) { configuration.allowLan = value }
         }
+        // 只显示 WiFi 网卡的局域网地址: 移动数据/TUN 的 10.x 地址
+        // 电脑填了连不上, 不能拿来当共享地址 (v2.11.51)
         val lanIp = runCatching {
             java.net.NetworkInterface.getNetworkInterfaces().toList()
-                .filter { it.isUp && !it.isLoopback }
+                .filter { it.isUp && !it.isLoopback && it.name.startsWith("wlan") }
                 .flatMap { it.inetAddresses.toList() }
-                .firstOrNull { it is java.net.Inet4Address && it.isSiteLocalAddress }
+                .filterIsInstance<java.net.Inet4Address>()
+                .firstOrNull { addr ->
+                    val b = addr.address
+                    val o1 = b[0].toInt() and 0xFF
+                    val o2 = b[1].toInt() and 0xFF
+                    (o1 == 192 && o2 == 168) || (o1 == 172 && o2 in 16..31)
+                }
                 ?.hostAddress
-        }.getOrNull() ?: "本机IP"
+        }.getOrNull()
         val lanPort = configuration.mixedPort ?: 7890
 
         val screen = preferenceScreen(context) {
@@ -111,7 +119,11 @@ class AppSettingsDesign(
                 value = lan::enabled,
                 title = R.string.allow_lan,
             ) {
-                summary = "电脑/平板填代理 $lanIp:$lanPort 就能共享上网；不用时关着"
+                summary = if (lanIp != null) {
+                    "电脑/平板填代理 $lanIp:$lanPort 就能共享上网；不用时关着"
+                } else {
+                    "连上 WiFi 后显示共享地址；不用时关着"
+                }
             }
         }
 

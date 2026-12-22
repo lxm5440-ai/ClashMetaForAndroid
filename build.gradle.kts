@@ -58,8 +58,8 @@ subprojects {
             minSdk = 21
             targetSdk = 35
 
-            versionName = "2.11.50"
-            versionCode = 211050
+            versionName = "2.11.51"
+            versionCode = 211051
 
             resValue("string", "release_name", "v$versionName")
             resValue("integer", "release_code", "$versionCode")
@@ -206,6 +206,35 @@ subprojects {
             sourceCompatibility = JavaVersion.VERSION_21
             targetCompatibility = JavaVersion.VERSION_21
         }
+    }
+
+    // v2.11.51 cat icon: the PNGs are stored as base64 text next to each
+    // module (icon-*.png.b64) and decoded into generated resources here,
+    // so the exact user-supplied picture ships as launcher/in-app icon.
+    val iconSpec = when (name) {
+        "app" -> "icon-foreground.png.b64" to "ic_launcher_foreground_img.png"
+        "design" -> "icon-clash.png.b64" to "ic_clash_img.png"
+        else -> null
+    }
+    if (iconSpec != null) {
+        val iconGenDir = File(buildDir, "generated/iconRes")
+        val decodeIcon = tasks.register("decodeCatIcon") {
+            val src = file(iconSpec.first)
+            val dst = File(iconGenDir, "drawable-nodpi/${iconSpec.second}")
+            inputs.file(src)
+            outputs.file(dst)
+            doLast {
+                dst.parentFile.mkdirs()
+                dst.writeBytes(Base64.getMimeDecoder().decode(src.readText()))
+            }
+        }
+        extensions.configure<BaseExtension> {
+            sourceSets.getByName("main") {
+                res.srcDir(iconGenDir)
+            }
+        }
+        tasks.matching { it.name.contains("merge") && it.name.contains("Resource") }
+            .configureEach { dependsOn(decodeIcon) }
     }
 }
 
