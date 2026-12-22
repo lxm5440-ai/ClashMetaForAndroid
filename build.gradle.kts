@@ -217,24 +217,15 @@ subprojects {
         else -> null
     }
     if (iconSpec != null) {
-        val iconGenDir = File(buildDir, "generated/iconRes")
-        val decodeIcon = tasks.register("decodeCatIcon") {
-            val src = file(iconSpec.first)
-            val dst = File(iconGenDir, "drawable-nodpi/${iconSpec.second}")
-            inputs.file(src)
-            outputs.file(dst)
-            doLast {
-                dst.parentFile.mkdirs()
-                dst.writeBytes(Base64.getMimeDecoder().decode(src.readText()))
-            }
+        // Decode at configuration time straight into the source res dir:
+        // a generated-dir task trips Gradle implicit-dependency checks
+        // from several AGP resource tasks.
+        val src = file(iconSpec.first)
+        val dst = file("src/main/res/drawable-nodpi/${iconSpec.second}")
+        if (src.exists()) {
+            dst.parentFile.mkdirs()
+            dst.writeBytes(Base64.getMimeDecoder().decode(src.readText()))
         }
-        extensions.configure<BaseExtension> {
-            sourceSets.getByName("main") {
-                res.srcDir(iconGenDir)
-            }
-        }
-        tasks.matching { it.name.contains("Resource") }
-            .configureEach { dependsOn(decodeIcon) }
     }
 }
 
