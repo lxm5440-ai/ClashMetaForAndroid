@@ -9,9 +9,8 @@ import java.net.URL
 /**
  * 节点真实地区识别：宣称地区 vs 出口IP双源 + Gemini探活。手动锁定只标记不切换禁用。
  * 放在 service 模块：自动巡检（RegionWatchModule）在 :background 服务进程里跑，
- * 界面关掉也照常只测当前在用的低延迟节点，发现不对就拉黑切走、不再切回。
- * 拉黑（banned）不过期，内核自动组永远排除；唯一解黑途径是手动测速识别
- * 一轮里该节点测出 REAL（store 自动解黑），防误判把好节点永久埋掉。
+ * 界面关掉也照常只测当前在用的低延迟节点。判定只作角标提示显示，
+ * 绝不排除、切走或降权任何节点（拉黑功能已取消，用户定：都拉黑了网太慢）。
  */
 object NodeRegionChecker {
     enum class Verdict { REAL, FAKE, SUSPECT, UNKNOWN }
@@ -131,39 +130,18 @@ object NodeRegionChecker {
         val at = p[2].toLongOrNull() ?: return null
         val verdict = runCatching { Verdict.valueOf(p[0]) }.getOrDefault(Verdict.UNKNOWN)
         // 真节点资格留7天（巡检只测在用节点，没轮到的真节点别一天就掉出自动组）；
-        // 假/可疑24小时后可再测。拉黑名单单独存、不过期，不受这里影响。
         val ttl = 24 * 3600_000L // 真判定也只留24h,防节点换出口后旧真标长期漏判
         if (System.currentTimeMillis() - at > ttl) return null
         return Result(verdict, p[1], at)
     }
     fun store(c: Context, name: String, r: Result) {
         prefs(c).edit().putString(name, "${r.verdict}|${r.actual}|${r.at}").commit()
-        when (r.verdict) {
-            Verdict.FAKE -> ban(c, name)          // 实测假：拉黑，自动组不再切回
-            Verdict.REAL -> unban(c, name)        // 测出真：解黑（误判的恢复途径）
-            else -> exportVerdicts(c)             // 可疑/未知不直接拉黑，巡检确认后另行 ban
-        }
+        exportVerdicts(c) // 只记提示，不排除不切走
     }
-    private fun bannedPrefs(c: Context) =
-        c.getSharedPreferences("node_region_banned", Context.MODE_PRIVATE)
-    fun isBanned(c: Context, name: String): Boolean = bannedPrefs(c).contains(name)
-    /** 列表角标：拉黑的明确标出来（判定过期了也标，拉黑不过期）。 */
-    fun badgeFor(c: Context, name: String): String {
-        val badge = cached(c, name)?.badge().orEmpty()
-        return if (isBanned(c, name)) if (badge.isEmpty()) "已拉黑" else "$badge·已拉黑" else badge
-    }
-    fun bannedNames(c: Context): Set<String> = bannedPrefs(c).all.keys
-    /** 拉黑：不过期，导出给内核后自动组永远排除，直到手动测速测出 REAL 解黑。 */
-    fun ban(c: Context, name: String) {
-        bannedPrefs(c).edit().putLong(name, System.currentTimeMillis()).commit()
-        exportVerdicts(c)
-    }
-    fun unban(c: Context, name: String) {
-        if (isBanned(c, name)) bannedPrefs(c).edit().remove(name).commit()
-        exportVerdicts(c)
-    }
-    /** 把全部识别结果写到内核 home（filesDir/clash），Go 配置改写时读它：
-     *  自动优选组只留 REAL，FAKE/SUSPECT/未测一律排除。 */
+    /** 列表角标：只显示真假判定提示。 */
+    fun badgeFor(c: Context, name: String): String = cached(c, name)?.badge().orEmpty()
+    /** 把识别结果写到内核 home（filesDir/clash）只作提示存档；
+     *  自动优选只按延迟选，不读判定排除节点。旧拉黑名单在此迁移清空。 */
     fun exportVerdicts(c: Context) {
         runCatching {
             val out = JSONObject()
@@ -177,9 +155,10 @@ object NodeRegionChecker {
             val dir = File(c.filesDir, "clash").apply { mkdirs() }
             File(dir, "node_region_verdicts.json").writeText(out.toString())
             File(dir, "region_scope.txt").writeText(scope(c).joinToString(","))
-            val banned = JSONObject()
-            for ((name, at) in bannedPrefs(c).all) banned.put(name, (at as? Long) ?: 0L)
-            File(dir, "node_region_banned.json").writeText(banned.toString())
+            // 迁移清空旧拉黑名单：升级后自动失效，不再排除任何节点
+            c.getSharedPreferences("node_region_banned", Context.MODE_PRIVATE)
+                .edit().clear().commit()
+            File(dir, "node_region_banned.json").delete()
         }
     }
 }

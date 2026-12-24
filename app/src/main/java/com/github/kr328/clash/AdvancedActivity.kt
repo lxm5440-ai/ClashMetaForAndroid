@@ -137,7 +137,7 @@ class AdvancedActivity : Activity(), CoroutineScope by MainScope() {
         root.addView(title("出口位置 / IP 分析"))
         root.addView(hint(
             "查出口在哪、判假节点，以谷歌位置为准。节点名字写新加坡/日本/美国，" +
-                "谷歌却显示中国，就是假节点，会被自动拉黑切走。"
+                "谷歌却显示中国，就是假节点，只作提示，不会拉黑切走，自动优选只按延迟选。"
         ))
 
         root.addView(title("其他术语（一般不用改）"))

@@ -203,94 +203,8 @@ func autoSelectStringList(value any) []string {
 }
 
 
-// 节点真实地区识别结果（Kotlin 侧 NodeRegionChecker 写入内核 home）。
-// 自动优选只选识别为真（REAL）的节点：假（FAKE）、可疑（SUSPECT）、
-// 未测/过期一律排除，宁可自动组为空走 REJECT，也不串假节点。
-// 唯一例外：从未测过（无结果文件或无一条新鲜结果）时先保留全部候选，
-// 否则首次安装自动组为空断网、连识别探活都跑不了；测完一轮即只留真。
-type regionVerdict struct {
-	Verdict string `json:"verdict"`
-	Actual  string `json:"actual"`
-	At      int64  `json:"at"`
-}
-
-func loadRegionVerdicts() map[string]regionVerdict {
-	data, err := os.ReadFile(C.Path.Resolve("node_region_verdicts.json"))
-	if err != nil {
-		return nil
-	}
-	var verdicts map[string]regionVerdict
-	if err := json.Unmarshal(data, &verdicts); err != nil {
-		return nil
-	}
-	now := time.Now().UnixMilli()
-	for name, v := range verdicts {
-		// 真节点资格留7天：自动巡检只测当前在用节点，没轮到的真节点
-		// 别一天就掉出自动组；假/可疑24小时后按未测处理、可再测。
-		ttl := int64(24 * 3600 * 1000)
-		if v.Verdict == "REAL" {
-			ttl = 7 * 24 * 3600 * 1000
-		}
-		if now-v.At > ttl {
-			delete(verdicts, name) // 过期按未测处理，排除
-		}
-	}
-	if len(verdicts) == 0 {
-		return nil
-	}
-	return verdicts
-}
-
-// 拉黑名单（Kotlin 侧 RegionWatchModule 巡检发现不对就写入）：不过期，
-// 自动组永远排除、不会再切回；手动测速测出 REAL 时 Kotlin 侧自动解黑。
-func loadBannedNames() map[string]bool {
-	data, err := os.ReadFile(C.Path.Resolve("node_region_banned.json"))
-	if err != nil {
-		return nil
-	}
-	var banned map[string]int64
-	if err := json.Unmarshal(data, &banned); err != nil {
-		return nil
-	}
-	out := make(map[string]bool, len(banned))
-	for name := range banned {
-		out[name] = true
-	}
-	return out
-}
-
-// realOnlyNames 返回自动组可用节点：只留 REAL 且未拉黑；
-// 从未测过返回全部未拉黑候选（引导例外，拉黑的照样排除）。
-func realOnlyNames(matched []string, verdicts map[string]regionVerdict, banned map[string]bool) []string {
-	real := make([]string, 0, len(matched))
-	for _, name := range matched {
-		if banned[name] {
-			continue
-		}
-		if verdicts == nil || verdicts[name].Verdict == "REAL" {
-			real = append(real, name)
-		}
-	}
-	return real
-}
-
-// provider 型订阅在配置期不知道全部节点名，只能按名字排除已测的假/可疑；
-// 未测节点仍会进自动组，测过一轮后下次重载即排除（已知限制）。
-func fakeSuspectExcludePattern(verdicts map[string]regionVerdict, banned map[string]bool) string {
-	names := make([]string, 0)
-	for name := range banned {
-		names = append(names, regexp.QuoteMeta(name)) // 拉黑的永远排除
-	}
-	for name, v := range verdicts {
-		if (v.Verdict == "FAKE" || v.Verdict == "SUSPECT") && !banned[name] {
-			names = append(names, regexp.QuoteMeta(name))
-		}
-	}
-	if len(names) == 0 {
-		return autoSelectExcludePattern
-	}
-	return autoSelectExcludePattern + "|^(" + strings.Join(names, "|") + ")$"
-}
+// 真假判定只作界面角标提示，自动优选只按延迟在所选地区内选，
+// 不排除、不切走、不降权任何节点（拉黑已取消，旧名单不再读取）。
 
 var regionPatterns = map[string]*regexp.Regexp{
 	"SG": regexp.MustCompile(`(?i)(新加坡|狮城|Singapore|🇸🇬|(^|[^A-Za-z])SG([^A-Za-z]|$))`),
@@ -368,8 +282,6 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 		"empty-fallback":  "REJECT",
 	}
 
-	verdicts := loadRegionVerdicts()
-	banned := loadBannedNames()
 	scope := loadRegionScope()
 	if len(matchedNames) > 0 {
 		scoped := make([]string, 0, len(matchedNames))
@@ -378,14 +290,12 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 				scoped = append(scoped, name)
 			}
 		}
-		autoNames := realOnlyNames(scoped, verdicts, banned)
+		autoNames := scoped // 只按延迟选，不排除
 		if len(autoNames) > 0 {
 			autoGroup["proxies"] = autoNames
 		}
-		// autoNames 为空：自动组不设 proxies，empty-fallback=REJECT，
-		// 假/可疑/未测一个都不进，手动组仍可手动选（只标记不禁用）。
-		log.Infoln("auto-select real-only: %d/%d real nodes in auto group (scope %v, banned %d)",
-			len(autoNames), len(scoped), scope, len(banned))
+		log.Infoln("auto-select by delay only: %d nodes in auto group (scope %v)",
+			len(autoNames), scope)
 		// 已有写死的新/日/美节点：provider 里可能混着其他地区，
 		// 直接删掉 provider，保证任何模式下都连不到其他地区。
 		cfg.ProxyProvider = map[string]map[string]any{}
@@ -393,7 +303,7 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 		// 只有 provider 型订阅：按名字过滤，只收新/日/美。
 		autoGroup["include-all-providers"] = true
 		autoGroup["filter"] = scopeFilterPattern(scope)
-		autoGroup["exclude-filter"] = fakeSuspectExcludePattern(verdicts, banned)
+		autoGroup["exclude-filter"] = autoSelectExcludePattern
 
 		for _, provider := range cfg.ProxyProvider {
 			// 关掉 provider 自带测速，不去连其他地区节点。
