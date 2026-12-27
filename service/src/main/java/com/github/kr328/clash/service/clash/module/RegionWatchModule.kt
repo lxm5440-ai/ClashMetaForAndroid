@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
+import org.json.JSONObject
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
@@ -36,6 +37,7 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
     private var verifiedUntil = 0L
     private var lastProbeAt = 0L
     private var lastReloadAt = 0L
+    private var pendingReload = false
 
     private fun currentAutoLeaf(): Pair<String, Int>? {
         val selector = Clash.queryGroup(SELECTOR_GROUP, ProxySort.Default)
@@ -45,6 +47,22 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
         if (leaf.isBlank() || leaf == AUTO_NODE || leaf == SELECTOR_GROUP) return null
         val delayMs = auto.proxies.firstOrNull { it.name == leaf }?.delay ?: 0
         return leaf to delayMs
+    }
+
+    /** 配置重载可能影响现有连接；有活动连接时先挂起，空闲后再应用新分层。 */
+    private fun hasActiveConnections(): Boolean = runCatching {
+        val connections = JSONObject(Clash.queryConnections()).optJSONArray("connections")
+        (connections?.length() ?: 0) > 0
+    }.getOrDefault(true)
+
+    private fun applyPendingReload() {
+        if (!pendingReload || hasActiveConnections()) return
+        val now = System.currentTimeMillis()
+        if (now - lastReloadAt < MIN_RELOAD_GAP_MS) return
+        lastReloadAt = now
+        pendingReload = false
+        service.sendBroadcast(
+            Intent(Intents.ACTION_OVERRIDE_CHANGED).setPackage(service.packageName))
     }
 
     override suspend fun run() {
@@ -62,6 +80,8 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
     private suspend fun checkOnce(): Long {
         val power = service.getSystemService(Context.POWER_SERVICE) as? PowerManager
         if (power?.isInteractive == false) return CHECK_INTERVAL_MS
+        // 有活动连接时不触发配置重载；先等空闲，避免测速结果更新打断正在使用的网络。
+        applyPendingReload()
         val (leaf, delayMs) = currentAutoLeaf() ?: return CHECK_INTERVAL_MS
         if (NodeRegionChecker.claimed(leaf) !in NodeRegionChecker.scope(service)) {
             return CHECK_INTERVAL_MS
@@ -87,14 +107,9 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
         verifiedNode = leaf
         verifiedUntil = System.currentTimeMillis() + RECHECK_SAME_MS
         Log.i("RegionWatch: $leaf google=${result.google} gemini=${result.gemini} tier=${result.tier()}")
-        // 分层变了才重载，且两次重载至少隔 5 分钟合并防抖：
-        // 重载会断现有连接，反复重载正是网速差/断连的来源之一。
-        if (beforeTier != result.tier() &&
-            System.currentTimeMillis() - lastReloadAt >= MIN_RELOAD_GAP_MS) {
-            lastReloadAt = System.currentTimeMillis()
-            service.sendBroadcast(
-                Intent(Intents.ACTION_OVERRIDE_CHANGED).setPackage(service.packageName))
-        }
+        // 仅分层变化才需要更新自动组；先挂起，等没有活动连接时再重载。
+        if (beforeTier != result.tier()) pendingReload = true
+        applyPendingReload()
         return CHECK_INTERVAL_MS
     }
 }
