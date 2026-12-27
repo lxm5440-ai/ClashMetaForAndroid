@@ -34,7 +34,7 @@ private suspend fun regionSweepInner(context: Context, onProgress: (String) -> U
     val original = group.now
     var lastSweepSelection: String? = null
 
-    // 当前节点必测第一个（不看旧缓存），再测延迟最低候选，总数最多 6 个。
+    // 当前节点必测第一个（手动测速时刷新当前出口）；其他节点只测无有效缓存的候选，避免重复探测拖慢测速。
     val current = group.proxies.firstOrNull { !it.isGroup && it.name == original }
     val rest = group.proxies
         .filter { p ->
@@ -42,7 +42,7 @@ private suspend fun regionSweepInner(context: Context, onProgress: (String) -> U
                 NodeRegionChecker.claimed(p.name) in setOf<String?>("SG", "JP", "US", "TW")
         }
         .filter { p -> p.delay in 1..10000 }
-        .filter { p -> NodeRegionChecker.cached(context, p.name)?.tier() != 2 }
+        .filter { p -> NodeRegionChecker.cached(context, p.name) == null }
         .sortedBy { it.delay }
         .take(5)
     val candidates = listOfNotNull(current) + rest
