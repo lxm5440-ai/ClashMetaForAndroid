@@ -116,18 +116,18 @@ object NodeRegionChecker {
                         val body = (if (code in 200..399) c.inputStream else c.errorStream)
                             ?.use { input ->
                                 val chunk = ByteArray(16 * 1024)
-                                var window = ""
+                                val window = StringBuilder(256 * 1024)
                                 val cap = if (scanGoogle) 3 * 1024 * 1024 else 256 * 1024
                                 while (total < cap) {
                                     val read = input.read(chunk)
                                     if (read < 0) break
                                     total += read
-                                    window += String(chunk, 0, read, Charsets.UTF_8)
+                                    window.append(String(chunk, 0, read, Charsets.UTF_8))
                                     if (window.length > 256 * 1024) {
-                                        window = window.takeLast(256 * 1024)
+                                        window.delete(0, window.length - 256 * 1024)
                                     }
                                 }
-                                window
+                                window.toString()
                             } ?: ""
                         return Fetch(code, c.url.toString(), body, total / 1024)
                     }
@@ -204,7 +204,8 @@ object NodeRegionChecker {
     /** 只认页脚结构块：剥脚本/样式后取最后一个 IP 推断标记（页脚在尾部，
      *  早期脚本里的标记和「中国」等诱饵词不算），标记前600字内最近的国家/城市名。 */
     fun parseGoogleFooter(body: String): String? = parseGoogleFooterHit(body)?.first
-    fun parseGoogleFooterHit(body: String): Pair<String, String>? {
+    private data class FooterEvidence(val hit: Pair<String, String>?, val marker: Boolean)
+    private fun parseGoogleFooterEvidence(body: String): FooterEvidence {
         val text = visibleHtmlText(body)
         var markerAt = -1
         for (m in footerMarkers) {
@@ -214,19 +215,19 @@ object NodeRegionChecker {
                 i = text.indexOf(m, startIndex = i + 1, ignoreCase = true)
             }
         }
-        if (markerAt < 0) return null
+        if (markerAt < 0) return FooterEvidence(null, false)
         val window = text.substring(maxOf(0, markerAt - 600), markerAt)
         var best: Triple<Int, String, String>? = null
         for ((code, names) in footerNames) for (n in names) {
             val at = window.lastIndexOf(n, ignoreCase = true)
             if (at >= 0 && (best == null || at > best.first)) best = Triple(at, code, n)
         }
-        return best?.let { it.second to it.third }
+        return FooterEvidence(best?.let { it.second to it.third }, true)
     }
-    fun hasFooterMarker(body: String): Boolean {
-        val text = visibleHtmlText(body)
-        return footerMarkers.any { text.contains(it, ignoreCase = true) }
-    }
+    fun parseGoogleFooterHit(body: String): Pair<String, String>? =
+        parseGoogleFooterEvidence(body).hit
+    fun hasFooterMarker(body: String): Boolean =
+        parseGoogleFooterEvidence(body).marker
 
     /** 解析浏览器谷歌显示的国家：只认明确的 IP 定位页脚，不以域名或全文国家词推断。 */
     fun parseGoogleCountry(finalUrl: String, body: String): String? {
@@ -259,9 +260,11 @@ object NodeRegionChecker {
             val f = getViaProxy(url, follow = true, scanGoogle = true)
                 ?: return GoogleProbe(null, "连不上", "谷歌请求无响应")
             val host = runCatching { URL(f.finalUrl).host }.getOrDefault(f.finalUrl)
-            val hit = parseGoogleFooterHit(f.body)
-            val country = hit?.first ?: parseGoogleCountry(f.finalUrl, f.body)
-            val marker = hasFooterMarker(f.body)
+            // 单次清洗/解析页面文本，避免对同一大 HTML 重复跑多轮正则。
+            val evidence = parseGoogleFooterEvidence(f.body)
+            val hit = evidence.hit
+            val country = hit?.first
+            val marker = evidence.marker
             val reason = when {
                 country != null -> null
                 f.error != null -> f.error
@@ -353,6 +356,17 @@ object NodeRegionChecker {
     fun setScope(c: Context, scope: Set<String>) {
         prefs(c).edit().putString("region_scope_v2", scope.joinToString(",")).commit()
         exportVerdicts(c)
+    }
+    /** 读取旧记录的分层但不延长其有效期；用于判断是否真的需要重载配置。 */
+    fun storedTier(c: Context, name: String): Int? {
+        val s = prefs(c).getString(name, null) ?: return null
+        val p = s.split("|")
+        if (p.size !in 5..7) return null
+        val verdict = runCatching { Verdict.valueOf(p[0]) }.getOrNull() ?: return null
+        val google = p[3].takeIf { it.isNotBlank() && it != "-" }
+        val gemini = when (p[4]) { "1" -> true; "0" -> false; else -> null }
+        return Result(verdict, google ?: "?", p[2].toLongOrNull() ?: 0L,
+            google, gemini).tier()
     }
     fun cached(c: Context, name: String): Result? {
         val s = prefs(c).getString(name, null) ?: return null
