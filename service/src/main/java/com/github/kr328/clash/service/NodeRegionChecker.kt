@@ -299,8 +299,6 @@ object NodeRegionChecker {
         val unsupported = listOf(
             "not available in your country", "isn't available in your country",
             "not supported in your country", "isn't supported in your country",
-            "isn't currently supported", "is not currently supported",
-            "Gemini isn't available", "Gemini is not available",
             "not available in your region", "unsupported country",
             "不支持此国家", "不支持您的国家", "不支持你所在的国家", "地区不支持",
             "所在国家/地区不支持", "所在国家或地区不支持", "目前不支持您所在的",
