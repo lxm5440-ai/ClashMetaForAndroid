@@ -13,7 +13,7 @@ import java.util.Locale
 
 /**
  * 节点真实地区识别（v2.11.53 真验证）：全后台经本地混合代理（127.0.0.1:7890）
- * 发浏览器同款请求到谷歌首页，解析谷歌重定向/页面底部显示的国家地区，
+ * 发浏览器同款请求到谷歌搜索页，解析谷歌重定向/页面底部显示的国家地区，
  * 那就是浏览器里看到的位置，以它为准，不用第三方 IP 库裁决；
  * 再查 Gemini 页面是否地区不支持。验证全程不打开浏览器、不弹界面。
  * 验证通过的节点在自动组里优先按延迟选；不通过只降优先级（30 分钟），
@@ -82,7 +82,7 @@ object NodeRegionChecker {
 
     /** 经本地混合代理发请求，确保走当前选中节点出口（应用自身流量会绕过 VPN，
      *  直连测到的是本机真实出口，这正是以前测不准的根因之一）。 */
-    private fun getViaProxy(url: String, follow: Boolean = false): Pair<Int, String?>? = runCatching {
+    private fun getViaProxy(url: String, follow: Boolean = false, scanGoogle: Boolean = false): Pair<Int, String?>? = runCatching {
         val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxyPort()))
         var current = url
         repeat(4) {
@@ -91,24 +91,42 @@ object NodeRegionChecker {
             c.setRequestProperty("User-Agent",
                 "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
             c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+            c.setRequestProperty("Cookie", "CONSENT=YES+cb.20240101-00-p0.en+FX+000; SOCS=CAI")
             val code = c.responseCode
             val loc = c.getHeaderField("Location")
             if (follow && code in 300..399 && !loc.isNullOrBlank()) {
                 current = URL(URL(current), loc).toString(); c.disconnect()
             } else {
-                // 只读前 128KB：谷歌底部国家名/Gemini 不支持提示都在前面，
-                // 整页下载（Gemini 页可达数 MB）白占带宽拖慢网速。
+                // v2.11.55：谷歌位置在搜索页页脚（页面尾部），只读前128KB必然截掉页脚测不到。
+                // 改流式扫描：边读边找页脚位置标记，找到立刻停；滚动窗口只留尾部96KB不存整页，
+                // 总量上限3MB。Gemini 页仍只读前128KB省带宽。
                 val body = runCatching {
                     (if (code in 200..399) c.inputStream else c.errorStream)
                         ?.use { input ->
-                            val buf = ByteArray(128 * 1024)
-                            var n = 0
-                            while (n < buf.size) {
-                                val r = input.read(buf, n, buf.size - n)
-                                if (r < 0) break
-                                n += r
+                            if (!scanGoogle) {
+                                val buf = ByteArray(128 * 1024)
+                                var n = 0
+                                while (n < buf.size) {
+                                    val r = input.read(buf, n, buf.size - n)
+                                    if (r < 0) break
+                                    n += r
+                                }
+                                String(buf, 0, n, Charsets.UTF_8)
+                            } else {
+                                val chunk = ByteArray(16 * 1024)
+                                var window = ""
+                                var total = 0
+                                var found: String? = null
+                                while (total < 3 * 1024 * 1024) {
+                                    val r = input.read(chunk)
+                                    if (r < 0) break
+                                    total += r
+                                    window += String(chunk, 0, r, Charsets.UTF_8)
+                                    if (window.length > 96 * 1024) window = window.takeLast(96 * 1024)
+                                    if (parseGoogleFooter(window) != null) { found = window; break }
+                                }
+                                found ?: window
                             }
-                            String(buf, 0, n, Charsets.UTF_8)
                         }
                 }.getOrNull()
                 val finalUrl = c.url.toString(); c.disconnect()
@@ -118,12 +136,51 @@ object NodeRegionChecker {
         null
     }.getOrNull()
 
-    /** 解析浏览器谷歌显示的国家：先看重定向到的地区域名，
-     *  再看页面底部显示的国家名（和浏览器里看到的一样）。解析不到返回 null。 */
+    // 页脚位置词表：国家+城市，中英日繁各写法。页脚形如「日本 / 东京都 - 是根据您的 IP 地址推断出来的」
+    private val footerNames = listOf(
+        "JP" to listOf("东京都", "東京都", "东京", "東京", "大阪", "名古屋", "福冈", "福岡", "横滨", "横浜",
+            "京都", "神户", "神戸", "札幌", "日本", "Japan", "Tokyo", "Osaka"),
+        "SG" to listOf("新加坡", "Singapore", "シンガポール"),
+        "TW" to listOf("台北", "臺北", "高雄", "台中", "臺中", "桃园", "桃園", "新竹", "台南", "臺南",
+            "基隆", "嘉义", "嘉義", "台湾", "台灣", "Taiwan", "Taipei"),
+        "US" to listOf("洛杉矶", "洛杉磯", "纽约", "紐約", "西雅图", "西雅圖", "芝加哥", "达拉斯", "達拉斯",
+            "圣何塞", "聖何塞", "硅谷", "矽谷", "华盛顿", "華盛頓", "休斯顿", "休斯頓", "迈阿密", "邁阿密",
+            "丹佛", "亚特兰大", "亞特蘭大", "凤凰城", "鳳凰城", "波特兰", "波特蘭", "盐湖城", "鹽湖城",
+            "美国", "美國", "United States", "Los Angeles", "New York", "Seattle", "Chicago"),
+        "CN" to listOf("广州", "廣州", "深圳", "上海", "北京", "成都", "杭州", "东莞", "東莞", "佛山",
+            "南京", "武汉", "武漢", "西安", "重庆", "重慶", "天津", "苏州", "蘇州", "厦门", "廈門",
+            "青岛", "青島", "长沙", "長沙", "郑州", "鄭州", "沈阳", "瀋陽", "大连", "大連", "哈尔滨",
+            "哈爾濱", "昆明", "福州", "济南", "濟南", "合肥", "石家庄", "石家莊", "太原", "南昌",
+            "长春", "長春", "南宁", "南寧", "贵阳", "貴陽", "兰州", "蘭州", "海口", "乌鲁木齐",
+            "烏魯木齊", "呼和浩特", "银川", "銀川", "西宁", "西寧", "拉萨", "拉薩",
+            "中国", "中國", "China", "Guangzhou", "Shenzhen", "Shanghai", "Beijing"),
+        "HK" to listOf("香港", "Hong Kong"),
+        "KR" to listOf("首尔", "首爾", "仁川", "釜山", "韩国", "韓國", "South Korea", "Seoul"))
+    private val footerMarkers = listOf(
+        "是根据您的 IP", "根据您的 IP", "根據您的 IP", "根据你的 IP", "Based on your IP",
+        "based on your IP", "IP アドレスに基づ", "IPアドレスに基づ", "おおよその現在地",
+        "更新位置信息", "Update location")
+    private fun unescapeUnicode(t: String): String =
+        Regex("\\\\u([0-9a-fA-F]{4})").replace(t) { it.groupValues[1].toInt(16).toChar().toString() }
+    /** 只认页脚：找 IP 推断标记，在它前面4000字里找离标记最近的国家/城市名。 */
+    fun parseGoogleFooter(body: String): String? {
+        val text = unescapeUnicode(body)
+        val markerAt = footerMarkers.map { text.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: return null
+        val window = text.substring(maxOf(0, markerAt - 4000), markerAt)
+        var best: Pair<Int, String>? = null
+        for ((code, names) in footerNames) for (n in names) {
+            val at = window.lastIndexOf(n)
+            if (at >= 0 && (best == null || at > best.first)) best = at to code
+        }
+        return best?.second
+    }
+
+    /** 解析浏览器谷歌显示的国家：页脚优先，再看重定向地区域名，最后完整词兜底。 */
     fun parseGoogleCountry(finalUrl: String, body: String): String? {
+        parseGoogleFooter(body)?.let { return it }
         val host = runCatching { URL(finalUrl).host.lowercase() }.getOrDefault("")
         val byHost = when {
-            host.endsWith("google.com.hk") -> "CN" // 谷歌把大陆出口跳港区域名
+            host.endsWith("google.com.hk") -> "CN"
             host.endsWith("google.co.jp") -> "JP"
             host.endsWith("google.com.sg") -> "SG"
             host.endsWith("google.com.tw") -> "TW"
@@ -138,19 +195,14 @@ object NodeRegionChecker {
             else -> null
         }
         if (byHost != null) return byHost
-        // 页面底部国家名（中英文都认），只认完整词，避免正文误伤
-        val names = listOf(
-            "SG" to listOf("新加坡", "Singapore"), "TW" to listOf("台湾", "台灣", "Taiwan"),
-            "JP" to listOf("日本", "Japan"), "US" to listOf("美国", "United States"),
-            "CN" to listOf("中国", "中國", "China"), "HK" to listOf("香港", "Hong Kong"),
-            "KR" to listOf("韩国", "South Korea"))
-        return names.firstOrNull { (_, ks) ->
-            ks.any { k -> body.contains(">$k<") || body.contains("\"$k\"") }
+        val text = unescapeUnicode(body)
+        return footerNames.firstOrNull { (_, ks) ->
+            ks.any { k -> text.contains(">$k<") || text.contains("\"$k\"") }
         }?.first
     }
 
     private fun googleExitCountry(): String? {
-        val (_, payload) = getViaProxy("https://www.google.com/", follow = true) ?: return null
+        val (_, payload) = getViaProxy("https://www.google.com/search?q=a&hl=zh-CN", follow = true, scanGoogle = true) ?: return null
         val finalUrl = payload?.substringBefore("\n") ?: return null
         val body = payload.substringAfter("\n", "")
         return parseGoogleCountry(finalUrl, body)
@@ -196,19 +248,21 @@ object NodeRegionChecker {
     }
     fun cached(c: Context, name: String): Result? {
         val s = prefs(c).getString(name, null) ?: return null
-        val p = s.split("|"); if (p.size != 3 && p.size != 5) return null
+        val p = s.split("|"); if (p.size != 3 && p.size != 5 && p.size != 6) return null
+        // v2.11.55：旧版测不到是解析 bug 的假判定，升级后失效重测不留旧角标
+        if (p.size < 6 && (p.size == 3 || p[3].isBlank() || p[3] == "-")) return null
         val at = p[2].toLongOrNull() ?: return null
         val verdict = runCatching { Verdict.valueOf(p[0]) }.getOrDefault(Verdict.UNKNOWN)
         // 缓存只留 2 小时：节点换出口/订阅更新后旧判定尽快失效重测，不假报真
         if (System.currentTimeMillis() - at > 2 * 3600_000L) return null
-        val google = if (p.size == 5) p[3].takeIf { it.isNotBlank() && it != "-" } else null
-        val gemini = if (p.size == 5) when (p[4]) { "1" -> true; "0" -> false; else -> null } else null
+        val google = if (p.size >= 5) p[3].takeIf { it.isNotBlank() && it != "-" } else null
+        val gemini = if (p.size >= 5) when (p[4]) { "1" -> true; "0" -> false; else -> null } else null
         return Result(verdict, p[1], at, google, gemini)
     }
     fun store(c: Context, name: String, r: Result) {
         val gem = when (r.gemini) { true -> "1"; false -> "0"; null -> "-" }
         prefs(c).edit().putString(name,
-            "${r.verdict}|${r.actual}|${r.at}|${r.google ?: "-"}|$gem").commit()
+            "${r.verdict}|${r.actual}|${r.at}|${r.google ?: "-"}|$gem|v55").commit()
         exportVerdicts(c)
     }
     /** 列表角标：只显示真假判定提示。 */
@@ -221,10 +275,11 @@ object NodeRegionChecker {
             for ((name, v) in prefs(c).all) {
                 if (name == "region_scope" || name == "region_scope_v2") continue
                 val parts = (v as? String)?.split("|") ?: continue
-                if (parts.size != 3 && parts.size != 5) continue
+                if (parts.size != 3 && parts.size != 5 && parts.size != 6) continue
+                if (parts.size < 6 && (parts.size == 3 || parts[3].isBlank() || parts[3] == "-")) continue
                 val obj = JSONObject().put("verdict", parts[0]).put("actual", parts[1])
                     .put("at", parts[2].toLongOrNull() ?: 0L)
-                if (parts.size == 5) {
+                if (parts.size >= 5) {
                     obj.put("google", parts[3])
                     obj.put("gemini", when (parts[4]) { "1" -> true; "0" -> false; else -> JSONObject.NULL })
                 }

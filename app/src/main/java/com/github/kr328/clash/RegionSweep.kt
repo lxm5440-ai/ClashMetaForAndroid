@@ -19,11 +19,14 @@ suspend fun regionSweep(context: Context, onProgress: (String) -> Unit = {}) {
     val manualName = "节点选择·新日美台（自动/手动）"
     val group = withClash { queryProxyGroup(manualName, ProxySort.Default) }
     val original = group.now
-    val candidates = group.proxies
-        .filter { p -> !p.isGroup && NodeRegionChecker.claimed(p.name) in setOf<String?>("SG", "JP", "US", "TW") }
+    // 手动测速立即真测：当前节点必测第一个（不看旧缓存），再测延迟最低候选，总数最多6个
+    val current = group.proxies.firstOrNull { !it.isGroup && it.name == original }
+    val rest = group.proxies
+        .filter { p -> !p.isGroup && p.name != original && NodeRegionChecker.claimed(p.name) in setOf<String?>("SG", "JP", "US", "TW") }
         .filter { p -> p.delay in 1..10000 }
         .filter { p -> NodeRegionChecker.cached(context, p.name)?.tier() != 2 }
         .sortedBy { it.delay }.take(5)
+    val candidates = listOfNotNull(current) + rest
     try {
         candidates.forEachIndexed { i, p ->
             onProgress("识别${i + 1}/${candidates.size}")
