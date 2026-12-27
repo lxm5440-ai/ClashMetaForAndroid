@@ -189,7 +189,7 @@ object NodeRegionChecker {
                     entity.equals("amp", true) -> "&"
                     entity.equals("lt", true) -> "<"
                     entity.equals("gt", true) -> ">"
-                    entity.equals("quot", true) -> "\\\""
+                    entity.equals("quot", true) -> "\""
                     entity.equals("apos", true) || entity == "#39" -> "'"
                     entity.startsWith("#x", true) ->
                         entity.substring(2).toIntOrNull(16)?.let {
