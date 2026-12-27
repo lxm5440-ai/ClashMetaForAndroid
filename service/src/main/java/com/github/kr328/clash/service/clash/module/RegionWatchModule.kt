@@ -2,7 +2,9 @@ package com.github.kr328.clash.service.clash.module
 
 import android.app.Service
 import android.content.Context
+import android.content.Intent
 import android.os.PowerManager
+import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.ProxySort
@@ -12,8 +14,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * 自动巡检：只测当前在用的那一个节点，真假判定只记角标提示，
- * 绝不排除、切走或降权（拉黑已取消）。手动锁定不碰，息屏不测。
+ * 自动巡检（全后台）：只测当前自动选中的那一个节点，经本地混合代理
+ * 查浏览器谷歌显示位置 + Gemini 可达，不打开浏览器、不弹界面、不抢前台。
+ * 验证通过优先、不通过只降优先级 30 分钟、全不通过保底按延迟，
+ * 绝不拉黑排除。手动锁定不碰，息屏不测，同一节点 30 分钟才复测，
+ * 候选逐个轮到才测，不并发轰炸，省电省流量。
  */
 class RegionWatchModule(service: Service) : Module<Unit>(service) {
     private companion object {
@@ -58,13 +63,17 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
         if (leaf == verifiedNode && System.currentTimeMillis() < verifiedUntil) {
             return CHECK_INTERVAL_MS
         }
+        val beforeTier = NodeRegionChecker.cached(service, leaf)?.tier()
         val result = withContext(Dispatchers.IO) { NodeRegionChecker.probe(leaf, delayMs) }
         if (currentAutoLeaf()?.first != leaf) return CHECK_INTERVAL_MS
-        if (result.verdict != NodeRegionChecker.Verdict.UNKNOWN) {
-            NodeRegionChecker.store(service, leaf, result) // 只作提示
-            verifiedNode = leaf
-            verifiedUntil = System.currentTimeMillis() + RECHECK_SAME_MS
-            Log.i("RegionWatch: hint only $leaf -> ${result.verdict} (${result.actual})")
+        NodeRegionChecker.store(service, leaf, result)
+        verifiedNode = leaf
+        verifiedUntil = System.currentTimeMillis() + RECHECK_SAME_MS
+        Log.i("RegionWatch: $leaf google=${result.google} gemini=${result.gemini} tier=${result.tier()}")
+        // 分层变了才重载配置让自动组按新优先级选；没变不打断上网
+        if (beforeTier != result.tier()) {
+            service.sendBroadcast(
+                Intent(Intents.ACTION_OVERRIDE_CHANGED).setPackage(service.packageName))
         }
         return CHECK_INTERVAL_MS
     }

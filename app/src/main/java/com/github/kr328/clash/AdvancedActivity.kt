@@ -136,9 +136,17 @@ class AdvancedActivity : Activity(), CoroutineScope by MainScope() {
 
         root.addView(title("出口位置 / IP 分析"))
         root.addView(hint(
-            "查出口在哪、判假节点，以谷歌位置为准。节点名字写新加坡/日本/美国/台湾，" +
-                "谷歌却显示中国，就是假节点，只作提示，不会拉黑切走，自动优选只按延迟选。"
+            "验证全后台经代理查浏览器谷歌显示的位置（和浏览器里看到的一样）+ Gemini 能不能用，" +
+                "不打开浏览器。验证通过的优先按延迟选，不通过只降优先级，全不通过仍保底上网，不拉黑。" +
+                "节点列表会显示「谷歌显示:新加坡·Gemini可达」和测的时间，测不到会明说。"
         ))
+        root.addView(button("打开浏览器核对谷歌位置") {
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/")))
+            }.onFailure {
+                Toast.makeText(this, "打不开浏览器：${it.message}", Toast.LENGTH_LONG).show()
+            }
+        })
 
         root.addView(title("其他术语（一般不用改）"))
         root.addView(hint(

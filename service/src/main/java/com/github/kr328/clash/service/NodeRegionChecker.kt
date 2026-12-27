@@ -4,21 +4,43 @@ import android.content.Context
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * 节点真实地区识别：宣称地区 vs 出口IP双源 + Gemini探活。手动锁定只标记不切换禁用。
- * 放在 service 模块：自动巡检（RegionWatchModule）在 :background 服务进程里跑，
- * 界面关掉也照常只测当前在用的低延迟节点。判定只作角标提示显示，
- * 绝不排除、切走或降权任何节点（拉黑功能已取消，用户定：都拉黑了网太慢）。
+ * 节点真实地区识别（v2.11.53 真验证）：全后台经本地混合代理（127.0.0.1:7890）
+ * 发浏览器同款请求到谷歌首页，解析谷歌重定向/页面底部显示的国家地区，
+ * 那就是浏览器里看到的位置，以它为准，不用第三方 IP 库裁决；
+ * 再查 Gemini 页面是否地区不支持。验证全程不打开浏览器、不弹界面。
+ * 验证通过的节点在自动组里优先按延迟选；不通过只降优先级（30 分钟），
+ * 全都不通过仍按延迟保底上网，绝不拉黑排除（拉黑已取消）。
  */
 object NodeRegionChecker {
     enum class Verdict { REAL, FAKE, SUSPECT, UNKNOWN }
-    data class Result(val verdict: Verdict, val actual: String, val at: Long) {
-        fun badge() = when (verdict) {
-            Verdict.REAL -> "真·$actual"; Verdict.FAKE -> "假·实$actual"
-            Verdict.SUSPECT -> "可疑·$actual"; Verdict.UNKNOWN -> ""
+    data class Result(val verdict: Verdict, val actual: String, val at: Long,
+                      val google: String? = null, val gemini: Boolean? = null) {
+        fun badge(): String {
+            val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at))
+            val where = google?.let { countryName(it) } ?: "测不到"
+            val gem = when (gemini) { true -> "Gemini可达"; false -> "Gemini不可达"; null -> "Gemini未测到" }
+            return "谷歌显示:$where·$gem $time"
         }
+        /** 分层：2=验证通过优先，1=未测/测不到，0=验证不通过降优先级 */
+        fun tier(): Int = when {
+            verdict == Verdict.REAL && gemini == true -> 2
+            verdict == Verdict.FAKE || gemini == false -> 0
+            else -> 1
+        }
+    }
+    fun countryName(code: String): String = when (code) {
+        "SG" -> "新加坡"; "JP" -> "日本"; "US" -> "美国"; "TW" -> "台湾"
+        "CN" -> "中国"; "HK" -> "香港"; "KR" -> "韩国"; "AU" -> "澳大利亚"
+        "GB" -> "英国"; "DE" -> "德国"; "FR" -> "法国"; "CA" -> "加拿大"
+        "BR" -> "巴西"; "IN" -> "印度"; else -> code
     }
     private val claims = listOf(
         "SG" to listOf("新加坡", "狮城", "singapore", "sg", "🇸🇬"),
@@ -39,87 +61,105 @@ object NodeRegionChecker {
             ks.any { k -> if (k.length == 2 && k.all { it.isLetter() }) Regex("(^|[^a-z])" + k + "([^a-z]|$)").containsMatchIn(n) else n.contains(k) }
         }?.first
     }
-    fun judge(claim: String?, ipCountries: List<String>, geminiOk: Boolean?, delayMs: Int,
-              googleCountry: String? = null): Result {
-        // 最终以谷歌位置为准（用户定）：谷歌有明确出口地区时它裁决，
-        // 其它 IP 源只作参考——谷歌说宣称地区=真（哪怕 IP 源报 CN），
-        // 谷歌说别的地区=假（哪怕 IP 源全报宣称地区）。
-        // 谷歌无跳转（多为美国出口不跳地区域名）时才用多源兜底：
-        // 任一源报 CN 且宣称非 CN 判假，判真须至少 2 源一致。
-        if (claim != null && googleCountry != null) {
-            val v = when {
-                googleCountry != claim -> Verdict.FAKE
-                geminiOk == false -> Verdict.SUSPECT // 谷歌位置对但 Gemini 不支持，矛盾先可疑
-                else -> Verdict.REAL
-            }
-            return Result(v, googleCountry, System.currentTimeMillis())
-        }
-        val actual = when {
-            "CN" in ipCountries -> "CN"
-            else -> ipCountries.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: "?"
-        }
-        val agree = ipCountries.count { it == claim }
+    fun judge(claim: String?, googleCountry: String?, geminiOk: Boolean?): Result {
+        // 以浏览器谷歌显示位置为准：谷歌显示与宣称一致且 Gemini 可达才算通过；
+        // 谷歌显示别的地区、或 Gemini 明确地区不支持 = 不通过（只降优先级）；
+        // 谷歌测不到 = UNKNOWN 明说测不到，不拿第三方 IP 库假报真。
         val v = when {
-            claim == null || ipCountries.isEmpty() -> Verdict.UNKNOWN
-            claim != "CN" && "CN" in ipCountries -> Verdict.FAKE
-            actual != claim && agree == 0 -> Verdict.FAKE
-            ipCountries.distinct().size > 1 -> Verdict.SUSPECT
-            agree < 2 -> Verdict.SUSPECT
-            geminiOk == false -> Verdict.SUSPECT
-            claim != "CN" && delayMs in 1..29 -> Verdict.SUSPECT
+            claim == null -> Verdict.UNKNOWN
+            geminiOk == false -> Verdict.FAKE
+            googleCountry == null -> Verdict.UNKNOWN
+            googleCountry != claim -> Verdict.FAKE
+            geminiOk == null -> Verdict.SUSPECT
             else -> Verdict.REAL
         }
-        return Result(v, actual, System.currentTimeMillis())
+        return Result(v, googleCountry ?: "?", System.currentTimeMillis(), googleCountry, geminiOk)
     }
-    private fun get(url: String): String? = runCatching {
-        (URL(url).openConnection() as HttpURLConnection).run {
-            connectTimeout = 4000; readTimeout = 4000; instanceFollowRedirects = false
-            setRequestProperty("User-Agent", "ClashMeta-RegionCheck/1.0")
-            val code = responseCode
-            val body = (if (code in 200..399) inputStream else errorStream)?.bufferedReader()?.readText()
-            disconnect(); if (code in 200..399) body else null
+    private fun proxyPort(): Int = runCatching {
+        com.github.kr328.clash.core.Clash.queryOverride(
+            com.github.kr328.clash.core.Clash.OverrideSlot.Persist).mixedPort ?: 7890
+    }.getOrDefault(7890)
+
+    /** 经本地混合代理发请求，确保走当前选中节点出口（应用自身流量会绕过 VPN，
+     *  直连测到的是本机真实出口，这正是以前测不准的根因之一）。 */
+    private fun getViaProxy(url: String, follow: Boolean = false): Pair<Int, String?>? = runCatching {
+        val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxyPort()))
+        var current = url
+        repeat(4) {
+            val c = URL(current).openConnection(proxy) as HttpURLConnection
+            c.connectTimeout = 5000; c.readTimeout = 5000; c.instanceFollowRedirects = false
+            c.setRequestProperty("User-Agent",
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+            c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+            val code = c.responseCode
+            val loc = c.getHeaderField("Location")
+            if (follow && code in 300..399 && !loc.isNullOrBlank()) {
+                current = URL(URL(current), loc).toString(); c.disconnect()
+            } else {
+                val body = runCatching {
+                    (if (code in 200..399) c.inputStream else c.errorStream)
+                        ?.bufferedReader()?.readText()
+                }.getOrNull()
+                val finalUrl = c.url.toString(); c.disconnect()
+                return@runCatching code to ((finalUrl + "\n") + (body ?: ""))
+            }
         }
+        null
     }.getOrNull()
-    /** 谷歌实际出口地区（最终裁决源）：google.com 跳到地区域名即谷歌认定的位置。
-     *  .com.hk 按 CN 处理（Gemini 不支持港区且此前广东出口就跳 .com.hk）；
-     *  无跳转返回 null（多为美国），由多源兜底，不硬猜。 */
-    private fun googleExitCountry(): String? = runCatching {
-        val c = URL("https://www.google.com/").openConnection() as HttpURLConnection
-        c.connectTimeout = 4000; c.readTimeout = 4000; c.instanceFollowRedirects = false
-        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
-        val loc = (c.getHeaderField("Location") ?: "").lowercase()
-        c.disconnect()
-        when {
-            loc.contains("google.com.hk") -> "CN"
-            loc.contains("google.co.jp") -> "JP"
-            loc.contains("google.com.sg") -> "SG"
-            loc.contains("google.com.tw") -> "TW"
-            loc.contains("google.co.kr") -> "KR"
-            loc.contains("google.com.au") -> "AU"
-            loc.contains("google.co.uk") -> "GB"
-            loc.contains("google.de") -> "DE"
-            loc.contains("google.fr") -> "FR"
-            loc.contains("google.ca") -> "CA"
-            loc.contains("google.com.br") -> "BR"
-            loc.contains("google.co.in") -> "IN"
+
+    /** 解析浏览器谷歌显示的国家：先看重定向到的地区域名，
+     *  再看页面底部显示的国家名（和浏览器里看到的一样）。解析不到返回 null。 */
+    fun parseGoogleCountry(finalUrl: String, body: String): String? {
+        val host = runCatching { URL(finalUrl).host.lowercase() }.getOrDefault("")
+        val byHost = when {
+            host.endsWith("google.com.hk") -> "CN" // 谷歌把大陆出口跳港区域名
+            host.endsWith("google.co.jp") -> "JP"
+            host.endsWith("google.com.sg") -> "SG"
+            host.endsWith("google.com.tw") -> "TW"
+            host.endsWith("google.co.kr") -> "KR"
+            host.endsWith("google.com.au") -> "AU"
+            host.endsWith("google.co.uk") -> "GB"
+            host.endsWith("google.de") -> "DE"
+            host.endsWith("google.fr") -> "FR"
+            host.endsWith("google.ca") -> "CA"
+            host.endsWith("google.com.br") -> "BR"
+            host.endsWith("google.co.in") -> "IN"
             else -> null
         }
-    }.getOrNull()
-    /** 当前出口探活（调用前已切到目标节点）。谷歌位置最终裁决，ipinfo/ip.sb/cloudflare 兜底。 */
+        if (byHost != null) return byHost
+        // 页面底部国家名（中英文都认），只认完整词，避免正文误伤
+        val names = listOf(
+            "SG" to listOf("新加坡", "Singapore"), "TW" to listOf("台湾", "台灣", "Taiwan"),
+            "JP" to listOf("日本", "Japan"), "US" to listOf("美国", "United States"),
+            "CN" to listOf("中国", "中國", "China"), "HK" to listOf("香港", "Hong Kong"),
+            "KR" to listOf("韩国", "South Korea"))
+        return names.firstOrNull { (_, ks) ->
+            ks.any { k -> body.contains(">$k<") || body.contains("\"$k\"") }
+        }?.first
+    }
+
+    private fun googleExitCountry(): String? {
+        val (_, payload) = getViaProxy("https://www.google.com/", follow = true) ?: return null
+        val finalUrl = payload?.substringBefore("\n") ?: return null
+        val body = payload.substringAfter("\n", "")
+        return parseGoogleCountry(finalUrl, body)
+    }
+
+    /** 当前出口真验证（调用前已切到目标节点）：谷歌显示位置 + Gemini 可达性。 */
     fun probe(name: String, delayMs: Int): Result {
-        val countries = mutableListOf<String>()
-        get("https://ipinfo.io/json")?.let { runCatching { JSONObject(it).optString("country") }.getOrNull()?.takeIf { s -> s.isNotBlank() }?.let(countries::add) }
-        get("https://api.ip.sb/geoip")?.let { runCatching { JSONObject(it).optString("country_code") }.getOrNull()?.takeIf { s -> s.isNotBlank() }?.let(countries::add) }
-        get("https://www.cloudflare.com/cdn-cgi/trace")?.let { body ->
-            body.lineSequence().firstOrNull { it.startsWith("loc=") }?.substringAfter("loc=")?.trim()
-                ?.takeIf { it.length == 2 }?.let(countries::add)
+        val google = googleExitCountry()
+        val gemini = getViaProxy("https://gemini.google.com/", follow = true)?.let { (code, payload) ->
+            val body = payload ?: ""
+            when {
+                body.contains("not available", true) ||
+                    body.contains("not supported in your country", true) ||
+                    body.contains("isn't currently supported", true) ||
+                    body.contains("不支持此国家") || body.contains("地区不支持") -> false
+                code in 200..399 -> true
+                else -> null
+            }
         }
-        val google = googleExitCountry() // 谷歌单独传，最终裁决，不混进多源投票
-        val gemini = get("https://gemini.google.com")?.let {
-            !it.contains("not available", true) && !it.contains("not supported in your country", true) &&
-                !it.contains("isn't currently supported", true) && !it.contains("不支持此国家") && !it.contains("地区不支持")
-        }
-        return judge(claimed(name), countries, gemini, delayMs, google)
+        return judge(claimed(name), google, gemini)
     }
     private fun prefs(c: Context) = c.getSharedPreferences("node_region", Context.MODE_PRIVATE)
     // 地区范围：自动组只从所选地区选。SG/JP/US/TW 任意组合，默认全选。
@@ -145,31 +185,39 @@ object NodeRegionChecker {
     }
     fun cached(c: Context, name: String): Result? {
         val s = prefs(c).getString(name, null) ?: return null
-        val p = s.split("|"); if (p.size != 3) return null
+        val p = s.split("|"); if (p.size != 3 && p.size != 5) return null
         val at = p[2].toLongOrNull() ?: return null
         val verdict = runCatching { Verdict.valueOf(p[0]) }.getOrDefault(Verdict.UNKNOWN)
-        // 真节点资格留7天（巡检只测在用节点，没轮到的真节点别一天就掉出自动组）；
-        val ttl = 24 * 3600_000L // 真判定也只留24h,防节点换出口后旧真标长期漏判
-        if (System.currentTimeMillis() - at > ttl) return null
-        return Result(verdict, p[1], at)
+        // 缓存只留 2 小时：节点换出口/订阅更新后旧判定尽快失效重测，不假报真
+        if (System.currentTimeMillis() - at > 2 * 3600_000L) return null
+        val google = if (p.size == 5) p[3].takeIf { it.isNotBlank() && it != "-" } else null
+        val gemini = if (p.size == 5) when (p[4]) { "1" -> true; "0" -> false; else -> null } else null
+        return Result(verdict, p[1], at, google, gemini)
     }
     fun store(c: Context, name: String, r: Result) {
-        prefs(c).edit().putString(name, "${r.verdict}|${r.actual}|${r.at}").commit()
-        exportVerdicts(c) // 只记提示，不排除不切走
+        val gem = when (r.gemini) { true -> "1"; false -> "0"; null -> "-" }
+        prefs(c).edit().putString(name,
+            "${r.verdict}|${r.actual}|${r.at}|${r.google ?: "-"}|$gem").commit()
+        exportVerdicts(c)
     }
     /** 列表角标：只显示真假判定提示。 */
     fun badgeFor(c: Context, name: String): String = cached(c, name)?.badge().orEmpty()
     /** 把识别结果写到内核 home（filesDir/clash）只作提示存档；
-     *  自动优选只按延迟选，不读判定排除节点。旧拉黑名单在此迁移清空。 */
+     *  内核按判定分层：验证通过优先、未测其次、不通过降优先级，全不通过保底。旧拉黑名单迁移清空。 */
     fun exportVerdicts(c: Context) {
         runCatching {
             val out = JSONObject()
             for ((name, v) in prefs(c).all) {
                 if (name == "region_scope" || name == "region_scope_v2") continue
                 val parts = (v as? String)?.split("|") ?: continue
-                if (parts.size != 3) continue
-                out.put(name, JSONObject().put("verdict", parts[0]).put("actual", parts[1])
-                    .put("at", parts[2].toLongOrNull() ?: 0L))
+                if (parts.size != 3 && parts.size != 5) continue
+                val obj = JSONObject().put("verdict", parts[0]).put("actual", parts[1])
+                    .put("at", parts[2].toLongOrNull() ?: 0L)
+                if (parts.size == 5) {
+                    obj.put("google", parts[3])
+                    obj.put("gemini", when (parts[4]) { "1" -> true; "0" -> false; else -> JSONObject.NULL })
+                }
+                out.put(name, obj)
             }
             val dir = File(c.filesDir, "clash").apply { mkdirs() }
             File(dir, "node_region_verdicts.json").writeText(out.toString())
