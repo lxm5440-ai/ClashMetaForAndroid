@@ -96,39 +96,46 @@ object NodeRegionChecker {
         try {
             repeat(5) {
                 val c = URL(current).openConnection(proxy) as HttpURLConnection
-                c.connectTimeout = 6000; c.readTimeout = 8000; c.instanceFollowRedirects = false
-                c.useCaches = false
-                c.setRequestProperty("Connection", "close")
-                c.setRequestProperty("User-Agent",
-                    "Mozilla/5.0 (Linux; Android 14; SM-G9880) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
-                c.setRequestProperty("Accept", "text/html,application/xhtml+xml")
-                c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-                c.setRequestProperty("Cookie", "CONSENT=YES+cb.20240101-00-p0.en+FX+000; SOCS=CAI")
-                val code = c.responseCode
-                val loc = c.getHeaderField("Location")
-                if (follow && code in 300..399 && !loc.isNullOrBlank()) {
-                    current = URL(URL(current), loc).toString(); c.disconnect()
-                } else {
-                    var total = 0
-                    val body = runCatching {
-                        (if (code in 200..399) c.inputStream else c.errorStream)
-                            ?.use { input ->
-                                val chunk = ByteArray(16 * 1024)
-                                var window = ""
-                                val cap = if (scanGoogle) 3 * 1024 * 1024 else 256 * 1024
-                                while (total < cap) {
-                                    val r = input.read(chunk)
-                                    if (r < 0) break
-                                    total += r
-                                    window += String(chunk, 0, r, Charsets.UTF_8)
-                                    val keep = if (scanGoogle) 256 * 1024 else 256 * 1024
-                                    if (window.length > keep) window = window.takeLast(keep)
-                                }
-                                window
-                            } ?: ""
-                    }.getOrDefault("")
-                    val finalUrl = c.url.toString(); c.disconnect()
-                    return Fetch(code, finalUrl, body, total / 1024)
+                try {
+                    c.connectTimeout = 6000
+                    c.readTimeout = 8000
+                    c.instanceFollowRedirects = false
+                    c.useCaches = false
+                    c.setRequestProperty("Connection", "close")
+                    c.setRequestProperty("User-Agent",
+                        "Mozilla/5.0 (Linux; Android 14; SM-G9880) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+                    c.setRequestProperty("Accept", "text/html,application/xhtml+xml")
+                    c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+                    c.setRequestProperty("Cookie", "CONSENT=YES+cb.20240101-00-p0.en+FX+000; SOCS=CAI")
+                    val code = c.responseCode
+                    val loc = c.getHeaderField("Location")
+                    if (follow && code in 300..399 && !loc.isNullOrBlank()) {
+                        current = URL(URL(current), loc).toString()
+                    } else {
+                        var total = 0
+                        val body = runCatching {
+                            (if (code in 200..399) c.inputStream else c.errorStream)
+                                ?.use { input ->
+                                    val chunk = ByteArray(16 * 1024)
+                                    var window = ""
+                                    val cap = if (scanGoogle) 3 * 1024 * 1024 else 256 * 1024
+                                    while (total < cap) {
+                                        val read = input.read(chunk)
+                                        if (read < 0) break
+                                        total += read
+                                        window += String(chunk, 0, read, Charsets.UTF_8)
+                                        if (window.length > 256 * 1024) {
+                                            window = window.takeLast(256 * 1024)
+                                        }
+                                    }
+                                    window
+                                } ?: ""
+                        }.getOrDefault("")
+                        return Fetch(code, c.url.toString(), body, total / 1024)
+                    }
+                } finally {
+                    // Always release the socket, including response/header/read failures.
+                    c.disconnect()
                 }
             }
             return Fetch(-1, current, "", 0, "重定向过多")
