@@ -71,7 +71,7 @@ object NodeRegionChecker {
         // Gemini 是独立服务能力检查：账号、地区限制或无法确认都不能改变真实出口地区判定。
         // 页脚无法识别时保持 UNKNOWN，不用 Gemini 或其他线索猜国家。
         val v = when {
-            claim !in allRegions -> Verdict.UNKNOWN
+            claim == null || claim !in allRegions -> Verdict.UNKNOWN
             googleCountry == null -> Verdict.UNKNOWN
             googleCountry !in allRegions -> Verdict.FAKE
             googleCountry != claim -> Verdict.FAKE
