@@ -161,7 +161,7 @@ object NodeRegionChecker {
             "圣何塞", "聖何塞", "硅谷", "矽谷", "华盛顿", "華盛頓", "休斯顿", "休斯頓", "迈阿密", "邁阿密",
             "丹佛", "亚特兰大", "亞特蘭大", "凤凰城", "鳳凰城", "波特兰", "波特蘭", "盐湖城", "鹽湖城",
             "美国", "美國", "United States", "Los Angeles", "New York", "Seattle", "Chicago"),
-        "CN" to listOf("广州", "廣州", "深圳", "上海", "北京", "成都", "杭州", "东莞", "東莞", "佛山",
+        "CN" to listOf("广州市", "廣州市", "广东省", "廣東省", "广州", "廣州", "深圳", "上海", "北京", "成都", "杭州", "东莞", "東莞", "佛山",
             "南京", "武汉", "武漢", "西安", "重庆", "重慶", "天津", "苏州", "蘇州", "厦门", "廈門",
             "青岛", "青島", "长沙", "長沙", "郑州", "鄭州", "沈阳", "瀋陽", "大连", "大連", "哈尔滨",
             "哈爾濱", "昆明", "福州", "济南", "濟南", "合肥", "石家庄", "石家莊", "太原", "南昌",
@@ -171,6 +171,7 @@ object NodeRegionChecker {
         "HK" to listOf("香港", "Hong Kong"),
         "KR" to listOf("首尔", "首爾", "仁川", "釜山", "韩国", "韓國", "South Korea", "Seoul"))
     private val footerMarkers = listOf(
+        "是根据您的 IP 地址推断出来的", "根据您的 IP 地址推断出来的",
         "是根据您的 IP", "根据您的 IP", "根據您的 IP", "根据你的 IP",
         "Based on your IP", "IP アドレスに基づ", "IPアドレスに基づ")
     private fun unescapeUnicode(t: String): String =
@@ -408,13 +409,17 @@ object NodeRegionChecker {
     }
     /** 列表角标：测中优先，其次真判定提示。 */
     fun badgeFor(c: Context, name: String): String {
-        if (name in testing) return "谷歌显示:测中…"
-        val result = cached(c, name) ?: return ""
         val claimed = claimed(name)
-        val mismatch = claimed != null && result.google != null && claimed != result.google
-        return result.badge() + if (mismatch) {
-            "·标称" + countryName(claimed!!) + "≠出口" + countryName(result.google!!)
-        } else ""
+        if (name in testing) return "出口识别中·标称${claimed?.let { countryName(it) } ?: "未知"}"
+        val actual = cached(c, name)?.google
+        if (actual == null) {
+            return if (claimed != null) "出口待测·标称${countryName(claimed)}" else ""
+        }
+        return if (claimed != null && claimed != actual) {
+            "出口${countryName(actual)}≠标称${countryName(claimed)}"
+        } else {
+            "出口${countryName(actual)}✓"
+        }
     }
     /** 把识别结果写到内核 home（filesDir/clash）只作提示存档；
      *  内核按判定分层：验证通过优先、未测其次、不通过降优先级，全不通过保底。旧拉黑名单迁移清空。 */
