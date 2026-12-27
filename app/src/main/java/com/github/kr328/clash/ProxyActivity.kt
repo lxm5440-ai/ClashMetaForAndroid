@@ -98,9 +98,9 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                         is ProxyDesign.Request.UrlTest -> {
                             launch {
                                 withClash { healthCheck(names[it.index]) }
-                                // 真实地区识别：逐个切候选节点探出口。自动组只留识别为真的，
-                                // 假/可疑/未测排除（内核读 node_region_verdicts.json 改写配置）；
-                                // 手动锁定节点只标记，测完恢复，不抢手动选择。
+                                // 真实地区识别：逐个切候选节点探出口。结果只调整自动优先级：
+                                // 验证通过优先、未确认保持中性、明确不符降优先级；不拉黑、不排除节点。
+                                // 手动选择在巡检期间受到保护，结束时仅在仍是巡检节点时恢复原选择。
                                 runCatching { regionSweep(this@ProxyActivity) }
                                 design.requests.send(ProxyDesign.Request.ReloadAll)
                             }
