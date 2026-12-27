@@ -333,7 +333,7 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 		"type":            "url-test",
 		"url":             "http://www.gstatic.com/generate_204",
 		"interval":        300,
-		"tolerance":       50,
+		"tolerance":       100, // 容差加大：延迟差<100ms不切换，防抖动频繁换节点断GPT流式长连接
 		"timeout":         3000,
 		"max-failed-times": 1,
 		"lazy":            false,
@@ -489,6 +489,11 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 		"DOMAIN-SUFFIX,gstatic.com," + manualSelectGroupName,
 		"DOMAIN-SUFFIX,googleapis.com," + manualSelectGroupName,
 		"DOMAIN-SUFFIX,googleusercontent.com," + manualSelectGroupName,
+		// ChatGPT/OpenAI 全域名同谷歌强制走节点组，规则模式不直连（直连会卡/地区不支持）
+		"DOMAIN-SUFFIX,chatgpt.com," + manualSelectGroupName,
+		"DOMAIN-SUFFIX,openai.com," + manualSelectGroupName,
+		"DOMAIN-SUFFIX,oaistatic.com," + manualSelectGroupName,
+		"DOMAIN-SUFFIX,oaiusercontent.com," + manualSelectGroupName,
 	}
 	cfg.Rule = append(probeRules, cfg.Rule...)
 
@@ -546,7 +551,11 @@ func patchCustomRules(cfg *config.RawConfig, _ string) error {
 		}
 		if probeDomains[strings.ToLower(parts[1])] ||
 			strings.HasSuffix(strings.ToLower(parts[1]), "google.com") ||
-			strings.HasSuffix(strings.ToLower(parts[1]), "googleapis.com") {
+			strings.HasSuffix(strings.ToLower(parts[1]), "googleapis.com") ||
+			strings.HasSuffix(strings.ToLower(parts[1]), "chatgpt.com") ||
+			strings.HasSuffix(strings.ToLower(parts[1]), "openai.com") ||
+			strings.HasSuffix(strings.ToLower(parts[1]), "oaistatic.com") ||
+			strings.HasSuffix(strings.ToLower(parts[1]), "oaiusercontent.com") {
 			continue
 		}
 		if !validCustomRulePayload(typ, parts[1]) {
@@ -586,7 +595,11 @@ func patchCustomRules(cfg *config.RawConfig, _ string) error {
 				strings.HasSuffix(strings.ToLower(strings.Split(cfg.Rule[head], ",")[1]), "google.com") ||
 				strings.HasSuffix(strings.ToLower(strings.Split(cfg.Rule[head], ",")[1]), "gstatic.com") ||
 				strings.HasSuffix(strings.ToLower(strings.Split(cfg.Rule[head], ",")[1]), "googleapis.com") ||
-				strings.HasSuffix(strings.ToLower(strings.Split(cfg.Rule[head], ",")[1]), "googleusercontent.com")) {
+				strings.HasSuffix(strings.ToLower(strings.Split(cfg.Rule[head], ",")[1]), "googleusercontent.com") ||
+				strings.HasSuffix(strings.ToLower(strings.Split(cfg.Rule[head], ",")[1]), "chatgpt.com") ||
+				strings.HasSuffix(strings.ToLower(strings.Split(cfg.Rule[head], ",")[1]), "openai.com") ||
+				strings.HasSuffix(strings.ToLower(strings.Split(cfg.Rule[head], ",")[1]), "oaistatic.com") ||
+				strings.HasSuffix(strings.ToLower(strings.Split(cfg.Rule[head], ",")[1]), "oaiusercontent.com")) {
 			head++
 		}
 		merged := make([]string, 0, len(cfg.Rule)+len(rules))

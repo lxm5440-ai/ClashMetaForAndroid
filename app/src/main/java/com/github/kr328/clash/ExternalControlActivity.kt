@@ -149,7 +149,7 @@ class ExternalControlActivity : Activity(), CoroutineScope by MainScope() {
                 }
                 .setPositiveButton(R.string.ok) { _, _ ->
                     if (!importing.compareAndSet(false, true)) return@setPositiveButton
-                    Toast.makeText(this, "正在导入…", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@ExternalControlActivity, "正在导入…", Toast.LENGTH_SHORT).show()
                     launch {
                         // 确认后重活全后台（withProfile 走 IO），15 秒超时明说失败，
                         // 绝不无限等服务/文件拷贝把界面卡死；失败原配置不动。
