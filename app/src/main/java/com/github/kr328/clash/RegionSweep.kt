@@ -90,7 +90,7 @@ private suspend fun regionSweepInner(context: Context, onProgress: (String) -> U
                 if (!stillSelected) {
                     NodeRegionChecker.clearTesting(p.name)
                     onProgress("检测到手动切换，已停止地区识别")
-                    return@forEachIndexed
+                    break
                 }
 
                 delay(500)
