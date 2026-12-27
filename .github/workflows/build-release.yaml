@@ -100,8 +100,7 @@ jobs:
           echo key.alias="$SIGNING_KEY_ALIAS" >> signing.properties
           echo key.password="$SIGNING_KEY_PASSWORD" >> signing.properties
             
-          echo "cat signing.properties"
-          cat signing.properties
+          # Never print signing.properties: it contains release credentials.
 
       - name: Release Build
         if: success()
