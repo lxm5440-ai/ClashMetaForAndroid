@@ -97,6 +97,18 @@ private suspend fun regionSweepInner(context: Context, onProgress: (String) -> U
                 val result = withContext(Dispatchers.IO) {
                     NodeRegionChecker.probe(p.name, p.delay, context)
                 }
+
+                // 探测期间用户可能手动切换节点；请求实际出口已不再能归属到候选节点，
+                // 必须丢弃本次结果，且不能恢复选择器覆盖用户刚做出的选择。
+                val selectedAfterProbe = runCatching {
+                    withClash { queryProxyGroup(manualName, ProxySort.Default) }.now
+                }.getOrNull()
+                if (selectedAfterProbe != p.name) {
+                    NodeRegionChecker.clearTesting(p.name)
+                    onProgress("检测到手动切换，已丢弃本次结果并停止地区识别")
+                    break
+                }
+
                 NodeRegionChecker.store(context, p.name, result)
             } catch (e: Exception) {
                 NodeRegionChecker.clearTesting(p.name)
