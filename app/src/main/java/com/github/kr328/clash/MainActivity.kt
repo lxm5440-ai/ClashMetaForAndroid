@@ -58,8 +58,8 @@ class MainActivity : BaseActivity<MainDesign>() {
     private var lastLeafNode = ""
 
     private companion object {
-        const val SELECTOR_GROUP = "节点选择·新日美（自动/手动）"
-        const val AUTO_NODE = "自动优选·新日美（点此恢复自动）"
+        const val SELECTOR_GROUP = "节点选择·新日美台（自动/手动）"
+        const val AUTO_NODE = "自动优选·新日美台（点此恢复自动）"
     }
 
     private fun backgroundFile(): File = File(filesDir, "main_background")
@@ -132,7 +132,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                                     },
                                     testGroup = { group, onProgress ->
                                         withClash { healthCheck(group) }
-                                        // 测速同时跑真实地区识别，自动组只留真节点
+                                        // 测速同时跑真实地区识别，判定只作提示
                                         regionSweep(this@MainActivity, onProgress)
                                     },
                                     badgeFor = { name ->

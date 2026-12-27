@@ -28,7 +28,7 @@ var processors = []processor{
 	patchTun,
 	patchListeners,
 	patchProviders,
-	patchAutoSelectOnlySGJPUS,
+	patchAutoSelectOnlyRegions,
 	patchCustomRules,
 	validConfig,
 }
@@ -149,32 +149,32 @@ func validConfig(cfg *config.RawConfig, _ string) error {
 	return nil
 }
 
-// 自动优选：只许新加坡 / 日本 / 美国，其他地区连临时兜底都不行。
+// 自动优选：只许新加坡 / 日本 / 美国 / 台湾，其他地区连临时兜底都不行。
 // 做法在加载配置时强制改写（订阅怎么更新都生效，override 也绕不过）：
-//  1. 新建 url-test 组「自动优选·新日美」，每 120 秒测一轮延迟，
+//  1. 新建 url-test 组「自动优选·新日美台」，每 120 秒测一轮延迟，
 //     选延迟最低的；当前节点失效或比最快慢 30ms 以上就自动切走。
 //     自动组只含真实地区识别为真（REAL）的节点，假/可疑/未测排除
 //     （见 loadRegionVerdicts；从未测过时引导例外保留全部候选）。
-//  2. 订阅里写死的节点只保留新/日/美，其余节点直接删掉，
-//     全局模式里也选不到其他地区；有新/日/美写死节点时连
+//  2. 订阅里写死的节点只保留新/日/美/台，其余节点直接删掉，
+//     全局模式里也选不到其他地区；有新/日/美/台写死节点时连
 //     proxy-providers 一起删，防止 provider 里混入其他地区。
-//  3. 没有写死节点、只有 provider 时，用 filter 只收新/日/美，
+//  3. 没有写死节点、只有 provider 时，用 filter 只收新/日/美/台，
 //     并关掉 provider 自带测速（不去连其他地区节点测延迟）。
-//  4. 最上面加 select 组「节点选择·新日美（自动/手动）」：第一项是
-//     自动优选组（默认选中），后面是全部新/日/美节点。用户点某个
+//  4. 最上面加 select 组「节点选择·新日美台（自动/手动）」：第一项是
+//     自动优选组（默认选中），后面是全部新/日/美/台节点。用户点某个
 //     节点即手动锁定，自动测速不会抢回；点回第一项即恢复自动。
 //     手动选择只在本次运行有效，重启/重载配置后回到自动优选
 //     （patchProfile 里 StoreSelected=false）。
 //  5. 其他所有代理组一律改成只指向节点选择组（纯直连/拒绝组除外），
 //     规则里直达某个其他地区节点的也改到节点选择组。
-//  6. 自动优选组为空（新/日/美全没了）时 empty-fallback=REJECT，
+//  6. 自动优选组为空（新/日/美/台全没了）时 empty-fallback=REJECT，
 //     宁可打不开，也绝不临时串到其他地区或悄悄直连。
-const autoSelectGroupName = "自动优选·新日美（点此恢复自动）"
-const manualSelectGroupName = "节点选择·新日美（自动/手动）"
+const autoSelectGroupName = "自动优选·新日美台（点此恢复自动）"
+const manualSelectGroupName = "节点选择·新日美台（自动/手动）"
 
 var (
-	autoSelectIncludePattern = `(?i)(新加坡|狮城|Singapore|🇸🇬|(^|[^A-Za-z])SG([^A-Za-z]|$)|日本|东京|大阪|Japan|Tokyo|Osaka|🇯🇵|(^|[^A-Za-z])JP([^A-Za-z]|$)|美国|洛杉矶|纽约|西雅图|硅谷|达拉斯|芝加哥|休斯顿|凤凰城|拉斯维加斯|波特兰|丹佛|迈阿密|亚特兰大|United States|America|🇺🇸|(^|[^A-Za-z])USA?([^A-Za-z]|$))`
-	autoSelectExcludePattern = `(?i)(剩余|流量|到期|过期|官网|订阅|套餐|重置|Traffic|Expire|香港|台湾|韩国|英国|德国|法国|荷兰|加拿大|澳大利亚|印度|泰国|越南|马来西亚|印度尼西亚|菲律宾|俄罗斯|土耳其|巴西|阿根廷|Hong ?Kong|Taiwan|Korea|London|Frankfurt|Canada|Australia)`
+	autoSelectIncludePattern = `(?i)(新加坡|狮城|Singapore|🇸🇬|(^|[^A-Za-z])SG([^A-Za-z]|$)|日本|东京|大阪|Japan|Tokyo|Osaka|🇯🇵|(^|[^A-Za-z])JP([^A-Za-z]|$)|美国|洛杉矶|纽约|西雅图|硅谷|达拉斯|芝加哥|休斯顿|凤凰城|拉斯维加斯|波特兰|丹佛|迈阿密|亚特兰大|United States|America|🇺🇸|(^|[^A-Za-z])USA?([^A-Za-z]|$)|台湾|台灣|台北|臺北|新北|高雄|台中|臺中|台南|臺南|桃园|桃園|新竹|基隆|嘉义|嘉義|Taiwan|Taipei|Kaohsiung|Taichung|Tainan|🇹🇼|(^|[^A-Za-z])TW([^A-Za-z]|$))`
+	autoSelectExcludePattern = `(?i)(剩余|流量|到期|过期|官网|订阅|套餐|重置|Traffic|Expire|香港|韩国|英国|德国|法国|荷兰|加拿大|澳大利亚|印度|泰国|越南|马来西亚|印度尼西亚|菲律宾|俄罗斯|土耳其|巴西|阿根廷|南美|Hong ?Kong|Korea|London|Frankfurt|Canada|Australia|South America)`
 	autoSelectIncludeRegexp  = regexp.MustCompile(autoSelectIncludePattern)
 	autoSelectExcludeRegexp  = regexp.MustCompile(autoSelectExcludePattern)
 )
@@ -209,10 +209,20 @@ var regionPatterns = map[string]*regexp.Regexp{
 	"SG": regexp.MustCompile(`(?i)(新加坡|狮城|Singapore|🇸🇬|(^|[^A-Za-z])SG([^A-Za-z]|$))`),
 	"JP": regexp.MustCompile(`(?i)(日本|东京|大阪|Japan|Tokyo|Osaka|🇯🇵|(^|[^A-Za-z])JP([^A-Za-z]|$))`),
 	"US": regexp.MustCompile(`(?i)(美国|洛杉矶|纽约|西雅图|硅谷|达拉斯|芝加哥|休斯顿|凤凰城|拉斯维加斯|波特兰|丹佛|迈阿密|亚特兰大|United States|America|🇺🇸|(^|[^A-Za-z])USA?([^A-Za-z]|$))`),
+	"TW": regexp.MustCompile(`(?i)(台湾|台灣|台北|臺北|新北|高雄|台中|臺中|台南|臺南|桃园|桃園|新竹|基隆|嘉义|嘉義|Taiwan|Taipei|Kaohsiung|Taichung|Tainan|🇹🇼|(^|[^A-Za-z])TW([^A-Za-z]|$))`),
 }
 
 func nodeRegion(name string) string {
-	for _, code := range []string{"SG", "JP", "US"} {
+	if autoSelectExcludeRegexp.MatchString(name) {
+		return "" // 流量/到期信息节点、南美等不算四地
+	}
+	// 国旗最可信，先按国旗判，防「🇹🇼台湾 日本中转」被后面的词抢走
+	for code, flag := range map[string]string{"SG": "🇸🇬", "JP": "🇯🇵", "US": "🇺🇸", "TW": "🇹🇼"} {
+		if strings.Contains(name, flag) {
+			return code
+		}
+	}
+	for _, code := range []string{"SG", "JP", "US", "TW"} {
 		if regionPatterns[code].MatchString(name) {
 			return code
 		}
@@ -220,29 +230,39 @@ func nodeRegion(name string) string {
 	return ""
 }
 
-// 地区范围（新加坡/日本/美国三个开关）：自动组只从开着的地区选。
+// 地区范围（新加坡/日本/美国/台湾四个开关）：自动组只从开着的地区选。
 func loadRegionScope() map[string]bool {
-	scope := map[string]bool{"SG": true, "JP": true, "US": true}
-	data, err := os.ReadFile(C.Path.Resolve("region_scope.txt"))
+	scope := map[string]bool{"SG": true, "JP": true, "US": true, "TW": true}
+	// v2.11.53 加台湾：新版写 region_scope_v2.txt（用户关台湾也尊重）；
+	// 只有旧文件时自动补台湾，升级后第一次加载就生效，不等界面重写。
+	data, err := os.ReadFile(C.Path.Resolve("region_scope_v2.txt"))
+	legacy := false
+	if err != nil {
+		data, err = os.ReadFile(C.Path.Resolve("region_scope.txt"))
+		legacy = true
+	}
 	if err != nil {
 		return scope
 	}
 	picked := map[string]bool{}
 	for _, part := range strings.Split(strings.TrimSpace(string(data)), ",") {
 		part = strings.TrimSpace(part)
-		if part == "SG" || part == "JP" || part == "US" {
+		if part == "SG" || part == "JP" || part == "US" || part == "TW" {
 			picked[part] = true
 		}
 	}
 	if len(picked) == 0 {
 		return scope
 	}
+	if legacy {
+		picked["TW"] = true
+	}
 	return picked
 }
 
 func scopeFilterPattern(scope map[string]bool) string {
-	parts := make([]string, 0, 3)
-	for _, code := range []string{"SG", "JP", "US"} {
+	parts := make([]string, 0, 4)
+	for _, code := range []string{"SG", "JP", "US", "TW"} {
 		if scope[code] {
 			parts = append(parts, regionPatterns[code].String())
 		}
@@ -250,7 +270,7 @@ func scopeFilterPattern(scope map[string]bool) string {
 	return "(" + strings.Join(parts, "|") + ")"
 }
 
-func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
+func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 	matchedNames := make([]string, 0)
 	keptProxies := make([]map[string]any, 0, len(cfg.Proxy))
 	removedNames := make(map[string]bool)
@@ -295,11 +315,11 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 		}
 		log.Infoln("auto-select by delay only: %d nodes in auto group (scope %v)",
 			len(autoNames), scope)
-		// 已有写死的新/日/美节点：provider 里可能混着其他地区，
+		// 已有写死的新/日/美/台节点：provider 里可能混着其他地区，
 		// 直接删掉 provider，保证任何模式下都连不到其他地区。
 		cfg.ProxyProvider = map[string]map[string]any{}
 	} else {
-		// 只有 provider 型订阅：按名字过滤，只收新/日/美。
+		// 只有 provider 型订阅：按名字过滤，只收新/日/美/台。
 		autoGroup["include-all-providers"] = true
 		autoGroup["filter"] = scopeFilterPattern(scope)
 		autoGroup["exclude-filter"] = autoSelectExcludePattern
@@ -348,7 +368,8 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 
 	for _, group := range cfg.ProxyGroup {
 		name, _ := group["name"].(string)
-		if name == autoSelectGroupName || name == manualSelectGroupName {
+		if name == autoSelectGroupName || name == manualSelectGroupName ||
+			name == "自动优选·新日美（点此恢复自动）" || name == "节点选择·新日美（自动/手动）" {
 			continue
 		}
 
@@ -411,7 +432,7 @@ func patchAutoSelectOnlySGJPUS(cfg *config.RawConfig, _ string) error {
 	}
 	cfg.Rule = append(probeRules, cfg.Rule...)
 
-	log.Infoln("auto-select only SG/JP/US: %d explicit nodes, %d removed",
+	log.Infoln("auto-select only SG/JP/US/TW: %d explicit nodes, %d removed",
 		len(matchedNames), len(removedNames))
 
 	return nil
@@ -477,7 +498,8 @@ func patchCustomRules(cfg *config.RawConfig, _ string) error {
 		switch strings.ToUpper(parts[ti]) {
 		case "DIRECT", "REJECT", "REJECT-DROP":
 			parts[ti] = strings.ToUpper(parts[ti])
-		case "PROXY", "GLOBAL", "自动", "自动优选", "节点选择":
+		case "PROXY", "GLOBAL", "自动", "自动优选", "节点选择",
+			"节点选择·新日美（自动/手动）", "自动优选·新日美（点此恢复自动）":
 			parts[ti] = manualSelectGroupName
 		default:
 			if parts[ti] != manualSelectGroupName {

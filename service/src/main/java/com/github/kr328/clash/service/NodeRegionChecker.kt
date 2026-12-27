@@ -21,11 +21,18 @@ object NodeRegionChecker {
         }
     }
     private val claims = listOf(
-        "SG" to listOf("新加坡", "singapore", "sg", "🇸🇬"), "JP" to listOf("日本", "japan", "jp", "东京", "🇯🇵"),
-        "US" to listOf("美国", "usa", "us", "洛杉矶", "🇺🇸"), "HK" to listOf("香港", "hongkong", "hk", "🇭🇰"),
-        "TW" to listOf("台湾", "taiwan", "tw", "🇹🇼"), "KR" to listOf("韩国", "korea", "kr", "🇰🇷"),
-        "CN" to listOf("中国", "china", "cn", "广东", "广州", "🇨🇳"))
+        "SG" to listOf("新加坡", "狮城", "singapore", "sg", "🇸🇬"),
+        "JP" to listOf("日本", "japan", "jp", "东京", "大阪", "tokyo", "osaka", "🇯🇵"),
+        "US" to listOf("美国", "united states", "america", "usa", "us", "洛杉矶", "纽约", "西雅图", "硅谷", "🇺🇸"),
+        "TW" to listOf("台湾", "台灣", "台北", "臺北", "新北", "高雄", "台中", "臺中", "台南", "臺南",
+            "桃园", "桃園", "新竹", "基隆", "嘉义", "嘉義", "taiwan", "taipei", "kaohsiung",
+            "taichung", "tainan", "tw", "🇹🇼"),
+        "HK" to listOf("香港", "hongkong", "hong kong", "hk", "🇭🇰"),
+        "KR" to listOf("韩国", "韓國", "korea", "kr", "🇰🇷"),
+        "CN" to listOf("中国", "中國", "china", "cn", "广东", "廣東", "广州", "廣州", "🇨🇳"))
     fun claimed(name: String): String? {
+        // 国旗最可信，先按国旗判，防「🇹🇼台湾 日本中转」这类名字被后面的词抢走
+        for ((code, ks) in claims) if (ks.any { it.length > 2 && name.contains(it) && !it[0].isLetterOrDigit() }) return code
         val n = name.lowercase()
         // 两字母代码按词界匹配，避免 "plus" 含 us 之类误判；中文/国旗/全称直接包含
         return claims.firstOrNull { (_, ks) ->
@@ -115,13 +122,25 @@ object NodeRegionChecker {
         return judge(claimed(name), countries, gemini, delayMs, google)
     }
     private fun prefs(c: Context) = c.getSharedPreferences("node_region", Context.MODE_PRIVATE)
-    // 地区范围：自动组只从所选地区选。SG/JP/US 任意组合，默认全选。
-    fun scope(c: Context): Set<String> =
-        (prefs(c).getString("region_scope", null) ?: "SG,JP,US")
-            .split(",").map { it.trim() }.filter { it in setOf("SG", "JP", "US") }.toSet()
+    // 地区范围：自动组只从所选地区选。SG/JP/US/TW 任意组合，默认全选。
+    // v2.11.53 加台湾：旧版存的范围没有 TW，首次读时自动补上台湾并存新键，
+    // 之后用户自己关掉台湾会被尊重，不会每次又被打开。
+    private val allRegions = setOf("SG", "JP", "US", "TW")
+    fun scope(c: Context): Set<String> {
+        val saved = prefs(c).getString("region_scope_v2", null)
+        if (saved != null) {
+            return saved.split(",").map { it.trim() }.filter { it in allRegions }.toSet()
+                .ifEmpty { allRegions }
+        }
+        val old = (prefs(c).getString("region_scope", null) ?: "SG,JP,US")
+            .split(",").map { it.trim() }.filter { it in allRegions }.toSet()
             .ifEmpty { setOf("SG", "JP", "US") }
+        val migrated = old + "TW"
+        prefs(c).edit().putString("region_scope_v2", migrated.joinToString(",")).commit()
+        return migrated
+    }
     fun setScope(c: Context, scope: Set<String>) {
-        prefs(c).edit().putString("region_scope", scope.joinToString(",")).commit()
+        prefs(c).edit().putString("region_scope_v2", scope.joinToString(",")).commit()
         exportVerdicts(c)
     }
     fun cached(c: Context, name: String): Result? {
@@ -146,7 +165,7 @@ object NodeRegionChecker {
         runCatching {
             val out = JSONObject()
             for ((name, v) in prefs(c).all) {
-                if (name == "region_scope") continue
+                if (name == "region_scope" || name == "region_scope_v2") continue
                 val parts = (v as? String)?.split("|") ?: continue
                 if (parts.size != 3) continue
                 out.put(name, JSONObject().put("verdict", parts[0]).put("actual", parts[1])
@@ -155,6 +174,7 @@ object NodeRegionChecker {
             val dir = File(c.filesDir, "clash").apply { mkdirs() }
             File(dir, "node_region_verdicts.json").writeText(out.toString())
             File(dir, "region_scope.txt").writeText(scope(c).joinToString(","))
+            File(dir, "region_scope_v2.txt").writeText(scope(c).joinToString(","))
             // 迁移清空旧拉黑名单：升级后自动失效，不再排除任何节点
             c.getSharedPreferences("node_region_banned", Context.MODE_PRIVATE)
                 .edit().clear().commit()

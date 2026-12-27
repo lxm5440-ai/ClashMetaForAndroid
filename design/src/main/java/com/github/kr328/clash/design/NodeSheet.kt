@@ -25,7 +25,7 @@ class NodeSheet(
     private val selectNode: suspend (String, String) -> Unit,
     private val testGroup: suspend (String, (String) -> Unit) -> Unit,
     private val badgeFor: (String) -> String = { "" },
-    private val scopeOf: () -> Set<String> = { setOf("SG", "JP", "US") },
+    private val scopeOf: () -> Set<String> = { setOf("SG", "JP", "US", "TW") },
     private val claimedOf: (String) -> String? = { null },
     private val onScope: suspend (Set<String>) -> Unit = {},
     private val openFull: () -> Unit,
@@ -130,11 +130,11 @@ class NodeSheet(
         }
     }
 
-    // 新加坡/日本/美国三个板块各自一个开关按钮，任意组合（只新/新日/日美…），至少留一个。
+    // 新加坡/日本/美国/台湾四个板块各自一个开关按钮，任意组合（只台/新日/日美台…），至少留一个。
     // 自动组只从开着的地区里选识别为真的节点，列表也只显示开着的地区。
     private fun buildScope() {
         scopeBar.removeAllViews()
-        val regions = listOf("SG" to "新加坡", "JP" to "日本", "US" to "美国")
+        val regions = listOf("SG" to "新加坡", "JP" to "日本", "US" to "美国", "TW" to "台湾")
         val curScope = scopeOf()
         regions.forEach { (code, label) ->
             val on = code in curScope
@@ -189,9 +189,17 @@ class NodeSheet(
             val scope = scopeOf()
             val shown = group.proxies.filter { p ->
                 val c = claimedOf(p.name)
-                p.isGroup || c == null || c !in setOf("SG", "JP", "US") || c in scope
+                p.isGroup || c == null || c !in setOf("SG", "JP", "US", "TW") || c in scope
             }
             adapter.submit(shown, group.now, group.type == "Selector", badgeFor)
+            // 选了台湾但订阅里没有台湾节点：明说，不让用户以为台湾组坏了/卡死
+            val hasTw = group.proxies.any { !it.isGroup && claimedOf(it.name) == "TW" }
+            if ("TW" in scope && !hasTw && group.proxies.any { !it.isGroup }) {
+                tvEmpty.text = "订阅里没有台湾节点，自动优选只从其他已选地区选"
+                tvEmpty.visibility = View.VISIBLE
+            } else if (group.proxies.isNotEmpty()) {
+                tvEmpty.visibility = View.GONE
+            }
         }
     }
 

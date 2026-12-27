@@ -17,8 +17,8 @@ import kotlinx.coroutines.withContext
  */
 class RegionWatchModule(service: Service) : Module<Unit>(service) {
     private companion object {
-        const val SELECTOR_GROUP = "节点选择·新日美（自动/手动）"
-        const val AUTO_NODE = "自动优选·新日美（点此恢复自动）"
+        const val SELECTOR_GROUP = "节点选择·新日美台（自动/手动）"
+        const val AUTO_NODE = "自动优选·新日美台（点此恢复自动）"
         const val CHECK_INTERVAL_MS = 15_000L
         const val RECHECK_SAME_MS = 30 * 60_000L
     }
