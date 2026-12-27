@@ -211,12 +211,11 @@ object NodeRegionChecker {
         return best?.let { it.second to it.third }
     }
     fun hasFooterMarker(body: String): Boolean {
-        val text = unescapeUnicode(body)
-        return footerMarkers.any { text.contains(it) }
+        val text = visibleHtmlText(body)
+        return footerMarkers.any { text.contains(it, ignoreCase = true) }
     }
 
-    /** 解析浏览器谷歌显示的国家：只认页脚，再看重定向地区域名。
-     *  v2.11.56 删掉全文完整词兜底——页面里到处是「中国」诱饵词，正是新加坡误报中国的原因。 */
+    /** 解析浏览器谷歌显示的国家：只认明确的 IP 定位页脚，不以域名或全文国家词推断。 */
     fun parseGoogleCountry(finalUrl: String, body: String): String? {
         // Google 域名会受 hl/gl、Cookie 和重定向策略影响，不代表当前代理出口国家。
         // 只有页面明确给出“根据 IP 推断的位置”且命中地区词时才返回结果。
@@ -293,12 +292,16 @@ object NodeRegionChecker {
         if (finalUrl.contains("accounts.google.com")) return null
         if (code !in 200..399) return null
         val usable = listOf(
-            "gemini.google.com/app", "bard.google.com", "Ask Gemini", "问问 Gemini",
-            "向 Gemini 提问", "詢問 Gemini", "Geminiに質問", "prompt-textarea",
-            "chat-input", "input-area", "conversation-container", "model-response",
-            "新的对话", "新對話", "新しいチャット", "New chat")
-        return if (usable.any { text.contains(it, true) } ||
-            finalUrl.contains("gemini.google.com/app")) true else null
+            "Ask Gemini", "问问 Gemini", "向 Gemini 提问", "詢問 Gemini",
+            "Geminiに質問", "新的对话", "新對話", "新しいチャット", "New chat")
+        // URL 到达 /app 只证明重定向成功，不证明页面可用；检查非脚本 HTML 中的真实输入组件。
+        var markup = unescapeUnicode(body)
+        markup = Regex("(?is)<script.*?</script>").replace(markup, " ")
+        markup = Regex("(?is)<style.*?</style>").replace(markup, " ")
+        val hasComposer = Regex(
+            """(?is)(?:id|class)=["'][^"']*(?:prompt-textarea|chat-input|input-area|conversation-container)[^"']*["']"""
+        ).containsMatchIn(markup)
+        return if (usable.any { text.contains(it, true) } || hasComposer) true else null
     }
 
     // 全局验证锁：手动测速与后台巡检不许同时测，防切换节点串出口
