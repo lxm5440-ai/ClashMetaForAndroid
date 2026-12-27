@@ -96,9 +96,20 @@ object NodeRegionChecker {
             if (follow && code in 300..399 && !loc.isNullOrBlank()) {
                 current = URL(URL(current), loc).toString(); c.disconnect()
             } else {
+                // 只读前 128KB：谷歌底部国家名/Gemini 不支持提示都在前面，
+                // 整页下载（Gemini 页可达数 MB）白占带宽拖慢网速。
                 val body = runCatching {
                     (if (code in 200..399) c.inputStream else c.errorStream)
-                        ?.bufferedReader()?.readText()
+                        ?.use { input ->
+                            val buf = ByteArray(128 * 1024)
+                            var n = 0
+                            while (n < buf.size) {
+                                val r = input.read(buf, n, buf.size - n)
+                                if (r < 0) break
+                                n += r
+                            }
+                            String(buf, 0, n, Charsets.UTF_8)
+                        }
                 }.getOrNull()
                 val finalUrl = c.url.toString(); c.disconnect()
                 return@runCatching code to ((finalUrl + "\n") + (body ?: ""))

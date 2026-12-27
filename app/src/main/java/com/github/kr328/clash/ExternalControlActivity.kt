@@ -18,11 +18,15 @@ import com.github.kr328.clash.util.withProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 class ExternalControlActivity : Activity(), CoroutineScope by MainScope() {
+    // 防重复点确认/重复弹窗导致并发导入卡死
+    private val importing = AtomicBoolean(false)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         @Suppress("DEPRECATION")
@@ -77,16 +81,23 @@ class ExternalControlActivity : Activity(), CoroutineScope by MainScope() {
         }
 
         launch {
+            // 服务没响应也不能无限等：10 秒超时就当没有已有配置走新增，界面不卡死
             val candidates = runCatching {
-                withProfile { queryAll() }
-            }.getOrDefault(emptyList())
+                withTimeoutOrNull(10_000) { withProfile { queryAll() } }
+            }.getOrNull().orEmpty()
                 .filter { it.type == Profile.Type.Url && it.imported }
                 .sortedWith(compareByDescending<Profile> { it.active }.thenBy { it.name.lowercase(Locale.getDefault()) })
 
             if (isFinishing || isDestroyed) return@launch
 
             if (candidates.isEmpty()) {
-                createNew(type, importedName, url, intervalMs)
+                val done = runCatching {
+                    withTimeoutOrNull(15_000) { createNew(type, importedName, url, intervalMs); true }
+                }
+                if (done.getOrNull() != true) {
+                    Toast.makeText(this@ExternalControlActivity, "导入超时或失败，请重试", Toast.LENGTH_LONG).show()
+                    finish()
+                }
                 return@launch
             }
 
@@ -137,11 +148,29 @@ class ExternalControlActivity : Activity(), CoroutineScope by MainScope() {
                     selected = which
                 }
                 .setPositiveButton(R.string.ok) { _, _ ->
+                    if (!importing.compareAndSet(false, true)) return@setPositiveButton
+                    Toast.makeText(this, "正在导入…", Toast.LENGTH_SHORT).show()
                     launch {
-                        if (selected >= candidates.size) {
-                            createNew(type, importedName, url, intervalMs)
-                        } else {
-                            replaceLinkOnly(candidates[selected], url)
+                        // 确认后重活全后台（withProfile 走 IO），15 秒超时明说失败，
+                        // 绝不无限等服务/文件拷贝把界面卡死；失败原配置不动。
+                        val done = runCatching {
+                            withTimeoutOrNull(15_000) {
+                                if (selected >= candidates.size) {
+                                    createNew(type, importedName, url, intervalMs)
+                                } else {
+                                    replaceLinkOnly(candidates[selected], url)
+                                }
+                                true
+                            }
+                        }
+                        if (done.getOrNull() != true) {
+                            importing.set(false)
+                            Toast.makeText(
+                                this@ExternalControlActivity,
+                                "导入超时或失败，原配置没动，请重试",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            finish()
                         }
                     }
                 }

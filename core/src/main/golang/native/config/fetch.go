@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"cfa/native/app"
@@ -56,7 +57,11 @@ func openContent(url string) (io.ReadCloser, error) {
 }
 
 func fetch(url *U.URL, file string) (fetchHeader, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	return fetchTimeout(url, file, 45*time.Second)
+}
+
+func fetchTimeout(url *U.URL, file string, timeout time.Duration) (fetchHeader, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	var reader io.ReadCloser
@@ -186,6 +191,16 @@ func FetchAndValid(
 		return err
 	}
 
+	// provider 并行下载（最多 4 个、单个 15 秒）：以前逐个等、每个最长 60 秒，
+	// provider 多时导入像卡死几分钟。失败跳过不挡导入（原行为）。
+	var providerWG sync.WaitGroup
+	providerSem := make(chan struct{}, 4)
+	var reportMu sync.Mutex
+	report := func(s string) {
+		reportMu.Lock()
+		defer reportMu.Unlock()
+		reportStatus(s)
+	}
 	forEachProviders(rawCfg, func(index int, total int, name string, provider map[string]any, prefix string) {
 		bytes, _ := json.Marshal(&Status{
 			Action:      "FetchProviders",
@@ -194,7 +209,7 @@ func FetchAndValid(
 			MaxProgress: total,
 		})
 
-		reportStatus(string(bytes))
+		report(string(bytes))
 
 		u, uok := provider["url"]
 		p, pok := provider["path"]
@@ -235,8 +250,15 @@ func FetchAndValid(
 			}
 		}
 
-		_, _ = fetch(url, ps)
+		providerWG.Add(1)
+		go func(url *U.URL, ps string) {
+			defer providerWG.Done()
+			providerSem <- struct{}{}
+			defer func() { <-providerSem }()
+			_, _ = fetchTimeout(url, ps, 15*time.Second)
+		}(url, ps)
 	})
+	providerWG.Wait()
 
 	bytes, _ := json.Marshal(&Status{
 		Action:      "Verifying",

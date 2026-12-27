@@ -10,9 +10,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * 真实地区识别一轮：逐个切到候选节点经代理查谷歌显示位置+Gemini可达，写判定，导出给内核，
- * 重载配置让判定只作角标提示，自动组只按延迟在所选地区范围内选。
- * 手动锁定只标记，测完恢复；原来自动的测完仍自动。
+ * 真实地区识别一轮（手动测速时）：逐个切到候选节点经代理查谷歌显示位置+Gemini可达。
+ * 网速优先：最多测延迟最低 5 个、2 小时内已验证通过的跳过不重复测；
+ * 切换会短暂影响当前连接，所以只在用户手动测速时跑，后台巡检不切节点。
+ * 无论成功失败都恢复原选择，手动锁定不抢。
  */
 suspend fun regionSweep(context: Context, onProgress: (String) -> Unit = {}) {
     val manualName = "节点选择·新日美台（自动/手动）"
@@ -20,17 +21,24 @@ suspend fun regionSweep(context: Context, onProgress: (String) -> Unit = {}) {
     val original = group.now
     val candidates = group.proxies
         .filter { p -> !p.isGroup && NodeRegionChecker.claimed(p.name) in setOf<String?>("SG", "JP", "US", "TW") }
-        .filter { p -> p.delay in 1..10000 }.sortedBy { it.delay }.take(8) // 限量测延迟最低8个，省流量不拖慢
-    candidates.forEachIndexed { i, p ->
-        onProgress("识别${i + 1}/${candidates.size}")
-        withClash { patchSelector(manualName, p.name) }
-        delay(600)
-        val r = withContext(Dispatchers.IO) { NodeRegionChecker.probe(p.name, p.delay) }
-        NodeRegionChecker.store(context, p.name, r)
-    }
-    NodeRegionChecker.exportVerdicts(context)
-    withProfile { queryActive()?.let { a -> setActive(a) } }
-    if (original.isNotBlank() && !original.startsWith("自动优选")) {
-        runCatching { withClash { patchSelector(manualName, original) } }
+        .filter { p -> p.delay in 1..10000 }
+        .filter { p -> NodeRegionChecker.cached(context, p.name)?.tier() != 2 }
+        .sortedBy { it.delay }.take(5)
+    try {
+        candidates.forEachIndexed { i, p ->
+            onProgress("识别${i + 1}/${candidates.size}")
+            withClash { patchSelector(manualName, p.name) }
+            delay(600)
+            val r = withContext(Dispatchers.IO) { NodeRegionChecker.probe(p.name, p.delay) }
+            NodeRegionChecker.store(context, p.name, r)
+        }
+        if (candidates.isNotEmpty()) {
+            NodeRegionChecker.exportVerdicts(context)
+            withProfile { queryActive()?.let { a -> setActive(a) } }
+        }
+    } finally {
+        if (original.isNotBlank()) {
+            runCatching { withClash { patchSelector(manualName, original) } }
+        }
     }
 }

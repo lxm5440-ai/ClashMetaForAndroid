@@ -24,12 +24,18 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
     private companion object {
         const val SELECTOR_GROUP = "节点选择·新日美台（自动/手动）"
         const val AUTO_NODE = "自动优选·新日美台（点此恢复自动）"
-        const val CHECK_INTERVAL_MS = 15_000L
-        const val RECHECK_SAME_MS = 30 * 60_000L
+        // 网速优先：巡检降频。查状态 60 秒一次，同节点 2 小时才复测，
+        // 任意两次真验证至少隔 10 分钟，防节点抖动时连环验证+重载断连。
+        const val CHECK_INTERVAL_MS = 60_000L
+        const val RECHECK_SAME_MS = 2 * 3600_000L
+        const val MIN_PROBE_GAP_MS = 10 * 60_000L
+        const val MIN_RELOAD_GAP_MS = 5 * 60_000L
     }
 
     private var verifiedNode: String? = null
     private var verifiedUntil = 0L
+    private var lastProbeAt = 0L
+    private var lastReloadAt = 0L
 
     private fun currentAutoLeaf(): Pair<String, Int>? {
         val selector = Clash.queryGroup(SELECTOR_GROUP, ProxySort.Default)
@@ -63,6 +69,16 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
         if (leaf == verifiedNode && System.currentTimeMillis() < verifiedUntil) {
             return CHECK_INTERVAL_MS
         }
+        // 已有 2 小时内判定就不重复验证；新节点也等全局间隔，避免抖动连环测
+        if (NodeRegionChecker.cached(service, leaf) != null) {
+            verifiedNode = leaf
+            verifiedUntil = System.currentTimeMillis() + RECHECK_SAME_MS
+            return CHECK_INTERVAL_MS
+        }
+        if (System.currentTimeMillis() - lastProbeAt < MIN_PROBE_GAP_MS) {
+            return CHECK_INTERVAL_MS
+        }
+        lastProbeAt = System.currentTimeMillis()
         val beforeTier = NodeRegionChecker.cached(service, leaf)?.tier()
         val result = withContext(Dispatchers.IO) { NodeRegionChecker.probe(leaf, delayMs) }
         if (currentAutoLeaf()?.first != leaf) return CHECK_INTERVAL_MS
@@ -70,8 +86,11 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
         verifiedNode = leaf
         verifiedUntil = System.currentTimeMillis() + RECHECK_SAME_MS
         Log.i("RegionWatch: $leaf google=${result.google} gemini=${result.gemini} tier=${result.tier()}")
-        // 分层变了才重载配置让自动组按新优先级选；没变不打断上网
-        if (beforeTier != result.tier()) {
+        // 分层变了才重载，且两次重载至少隔 5 分钟合并防抖：
+        // 重载会断现有连接，反复重载正是网速差/断连的来源之一。
+        if (beforeTier != result.tier() &&
+            System.currentTimeMillis() - lastReloadAt >= MIN_RELOAD_GAP_MS) {
+            lastReloadAt = System.currentTimeMillis()
             service.sendBroadcast(
                 Intent(Intents.ACTION_OVERRIDE_CHANGED).setPackage(service.packageName))
         }

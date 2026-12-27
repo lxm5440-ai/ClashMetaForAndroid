@@ -11,6 +11,7 @@ import com.github.kr328.clash.util.withProfile
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.selects.select
 import com.github.kr328.clash.design.R
 
@@ -90,18 +91,27 @@ class PropertiesActivity : BaseActivity<PropertiesDesign>() {
             }
             else -> {
                 try {
-                    withProcessing { updateStatus ->
-                        withProfile {
-                            patch(profile.uuid, profile.name, profile.source, profile.interval, profile.ageSecretKey)
+                    // 下载订阅最长等 100 秒：进度弹窗不可取消+无超时会像卡死。
+                    // 超时先放开界面明说，后台若稍后完成仍会生效，不假报成功。
+                    val done = withTimeoutOrNull(100_000) {
+                        withProcessing { updateStatus ->
+                            withProfile {
+                                patch(profile.uuid, profile.name, profile.source, profile.interval, profile.ageSecretKey)
 
-                            coroutineScope {
-                                commit(profile.uuid) {
-                                    launch {
-                                        updateStatus(it)
+                                coroutineScope {
+                                    commit(profile.uuid) {
+                                        launch {
+                                            updateStatus(it)
+                                        }
                                     }
                                 }
                             }
                         }
+                        true
+                    }
+                    if (done != true) {
+                        showToast("下载订阅超时，界面先放开；网络好了再点保存重试", ToastDuration.Long)
+                        return
                     }
 
                     setResult(RESULT_OK)

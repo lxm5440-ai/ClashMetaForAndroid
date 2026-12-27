@@ -332,8 +332,8 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 		"name":            autoSelectGroupName,
 		"type":            "url-test",
 		"url":             "http://www.gstatic.com/generate_204",
-		"interval":        120,
-		"tolerance":       30,
+		"interval":        300,
+		"tolerance":       50,
 		"timeout":         3000,
 		"max-failed-times": 1,
 		"lazy":            false,
@@ -356,8 +356,14 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 		}
 		autoNames := scoped // 全不通过保底：仍全部按延迟选
 		tierUsed := -1
-		if len(tiers[2]) > 0 {
+		if len(tiers[2]) >= 3 {
+			// 验证通过够多才只在通过里选最快
 			autoNames, tierUsed = tiers[2], 2
+		} else if len(tiers[2]) > 0 {
+			// 网速优先：通过的太少（可能只有慢节点）时把未测的也放进来比延迟，
+			// 只排除已验证不通过的；巡检发现当前节点不通过会降级重载换走。
+			autoNames = append(append([]string{}, tiers[2]...), tiers[1]...)
+			tierUsed = 2
 		} else if len(tiers[1]) > 0 {
 			autoNames, tierUsed = tiers[1], 1
 		}
