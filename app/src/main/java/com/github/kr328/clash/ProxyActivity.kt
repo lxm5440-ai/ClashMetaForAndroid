@@ -78,7 +78,9 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                     it.index,
                                     group.proxies.map { p ->
                                         val b = NodeRegionChecker.badgeFor(this@ProxyActivity, p.name)
-                                        if (b.isEmpty()) p else p.copy(subtitle = listOf(p.subtitle, b).filter { s -> s.isNotBlank() }.joinToString(" · "))
+                                        // 角标放在副标题最前面：ProxyView 会按可用宽度截断尾部文字，
+                                        // 放在原副标题后面会被截掉，用户就看不到真实出口/错标提示。
+                                        if (b.isEmpty()) p else p.copy(subtitle = listOf(b, p.subtitle).filter { s -> s.isNotBlank() }.joinToString(" · "))
                                     },
                                     group.type == "Selector",
                                     state,
