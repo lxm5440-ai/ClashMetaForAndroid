@@ -1,4 +1,9 @@
 name: Build Debug
+
+# Keep only the newest build for each ref; rapid pushes should not queue stale APK builds.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 on:
   pull_request:
     types: [opened, reopened, synchronize]
