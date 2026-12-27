@@ -113,24 +113,22 @@ object NodeRegionChecker {
                         current = URL(URL(current), loc).toString()
                     } else {
                         var total = 0
-                        val body = runCatching {
-                            (if (code in 200..399) c.inputStream else c.errorStream)
-                                ?.use { input ->
-                                    val chunk = ByteArray(16 * 1024)
-                                    var window = ""
-                                    val cap = if (scanGoogle) 3 * 1024 * 1024 else 256 * 1024
-                                    while (total < cap) {
-                                        val read = input.read(chunk)
-                                        if (read < 0) break
-                                        total += read
-                                        window += String(chunk, 0, read, Charsets.UTF_8)
-                                        if (window.length > 256 * 1024) {
-                                            window = window.takeLast(256 * 1024)
-                                        }
+                        val body = (if (code in 200..399) c.inputStream else c.errorStream)
+                            ?.use { input ->
+                                val chunk = ByteArray(16 * 1024)
+                                var window = ""
+                                val cap = if (scanGoogle) 3 * 1024 * 1024 else 256 * 1024
+                                while (total < cap) {
+                                    val read = input.read(chunk)
+                                    if (read < 0) break
+                                    total += read
+                                    window += String(chunk, 0, read, Charsets.UTF_8)
+                                    if (window.length > 256 * 1024) {
+                                        window = window.takeLast(256 * 1024)
                                     }
-                                    window
-                                } ?: ""
-                        }.getOrDefault("")
+                                }
+                                window
+                            } ?: ""
                         return Fetch(code, c.url.toString(), body, total / 1024)
                     }
                 } finally {
