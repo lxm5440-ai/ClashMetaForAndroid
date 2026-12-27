@@ -261,12 +261,26 @@ object NodeRegionChecker {
     }
     fun store(c: Context, name: String, r: Result) {
         val gem = when (r.gemini) { true -> "1"; false -> "0"; null -> "-" }
+        clearTesting(name)
         prefs(c).edit().putString(name,
             "${r.verdict}|${r.actual}|${r.at}|${r.google ?: "-"}|$gem|v55").commit()
         exportVerdicts(c)
     }
-    /** 列表角标：只显示真假判定提示。 */
-    fun badgeFor(c: Context, name: String): String = cached(c, name)?.badge().orEmpty()
+    // 正在真测的节点：角标显示测中，测完 store 后自动变新结果+新时间
+    private val testing = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    fun markTesting(name: String) { testing.add(name) }
+    fun clearTesting(name: String) { testing.remove(name) }
+    /** 订阅刷新后旧判定全失效（同名节点出口可能已变），保留地区范围；随后后台重测更新角标。 */
+    fun invalidateAll(c: Context) {
+        val e = prefs(c).edit()
+        for (name in prefs(c).all.keys) {
+            if (name != "region_scope" && name != "region_scope_v2") e.remove(name)
+        }
+        e.commit(); exportVerdicts(c)
+    }
+    /** 列表角标：测中优先，其次真判定提示。 */
+    fun badgeFor(c: Context, name: String): String =
+        if (name in testing) "谷歌显示:测中…" else cached(c, name)?.badge().orEmpty()
     /** 把识别结果写到内核 home（filesDir/clash）只作提示存档；
      *  内核按判定分层：验证通过优先、未测其次、不通过降优先级，全不通过保底。旧拉黑名单迁移清空。 */
     fun exportVerdicts(c: Context) {

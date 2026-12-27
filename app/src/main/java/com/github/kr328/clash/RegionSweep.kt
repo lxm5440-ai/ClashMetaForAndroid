@@ -15,7 +15,12 @@ import kotlinx.coroutines.withContext
  * 切换会短暂影响当前连接，所以只在用户手动测速时跑，后台巡检不切节点。
  * 无论成功失败都恢复原选择，手动锁定不抢。
  */
+private val sweeping = java.util.concurrent.atomic.AtomicBoolean(false)
 suspend fun regionSweep(context: Context, onProgress: (String) -> Unit = {}) {
+    if (!sweeping.compareAndSet(false, true)) return
+    try { regionSweepInner(context, onProgress) } finally { sweeping.set(false) }
+}
+private suspend fun regionSweepInner(context: Context, onProgress: (String) -> Unit) {
     val manualName = "节点选择·新日美台（自动/手动）"
     val group = withClash { queryProxyGroup(manualName, ProxySort.Default) }
     val original = group.now
@@ -30,6 +35,7 @@ suspend fun regionSweep(context: Context, onProgress: (String) -> Unit = {}) {
     try {
         candidates.forEachIndexed { i, p ->
             onProgress("识别${i + 1}/${candidates.size}")
+            NodeRegionChecker.markTesting(p.name)
             withClash { patchSelector(manualName, p.name) }
             delay(600)
             val r = withContext(Dispatchers.IO) { NodeRegionChecker.probe(p.name, p.delay) }

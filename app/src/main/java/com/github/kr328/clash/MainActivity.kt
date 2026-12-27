@@ -89,6 +89,11 @@ class MainActivity : BaseActivity<MainDesign>() {
                         Event.ProfileLoaded, Event.ProfileChanged -> design.fetch()
                         Event.ProfileUpdateCompleted -> {
                             design.fetch()
+                            // 订阅刷新后旧角标自动失效，后台重测更新，不用手动逐个点
+                            NodeRegionChecker.invalidateAll(this@MainActivity)
+                            if (clashRunning) this@MainActivity.launch {
+                                runCatching { regionSweep(this@MainActivity) }
+                            }
 
                             if (refreshing) {
                                 refreshing = false
