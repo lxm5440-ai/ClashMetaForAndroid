@@ -170,29 +170,42 @@ object NodeRegionChecker {
         "HK" to listOf("香港", "Hong Kong"),
         "KR" to listOf("首尔", "首爾", "仁川", "釜山", "韩国", "韓國", "South Korea", "Seoul"))
     private val footerMarkers = listOf(
-        "是根据您的 IP", "根据您的 IP", "根據您的 IP", "根据你的 IP", "Based on your IP",
-        "based on your IP", "IP アドレスに基づ", "IPアドレスに基づ", "おおよその現在地",
-        "更新位置信息", "Update location")
+        "是根据您的 IP", "根据您的 IP", "根據您的 IP", "根据你的 IP",
+        "Based on your IP", "IP アドレスに基づ", "IPアドレスに基づ")
     private fun unescapeUnicode(t: String): String =
         Regex("\\\\u([0-9a-fA-F]{4})").replace(t) { it.groupValues[1].toInt(16).toChar().toString() }
-    /** 只认页脚结构块：剥脚本/样式后取最后一个 IP 推断标记（页脚在尾部，
-     *  早期脚本里的标记和「中国」等诱饵词不算），标记前600字内最近的国家/城市名。 */
-    fun parseGoogleFooter(body: String): String? = parseGoogleFooterHit(body)?.first
-    fun parseGoogleFooterHit(body: String): Pair<String, String>? {
+
+    /** 仅提取页面可见文本，避免脚本/样式中的国家名或功能文案污染地区判断。 */
+    private fun visibleHtmlText(body: String): String {
         var text = unescapeUnicode(body)
         text = Regex("(?is)<script.*?</script>").replace(text, " ")
         text = Regex("(?is)<style.*?</style>").replace(text, " ")
         text = Regex("<[^>]+>").replace(text, " ")
+        val entities = mapOf(
+            "&nbsp;" to " ", "&#160;" to " ", "&amp;" to "&",
+            "&lt;" to "<", "&gt;" to ">", "&quot;" to "\\\"",
+            "&#39;" to "'", "&apos;" to "'")
+        for ((entity, value) in entities) text = text.replace(entity, value, ignoreCase = true)
+        return text
+    }
+    /** 只认页脚结构块：剥脚本/样式后取最后一个 IP 推断标记（页脚在尾部，
+     *  早期脚本里的标记和「中国」等诱饵词不算），标记前600字内最近的国家/城市名。 */
+    fun parseGoogleFooter(body: String): String? = parseGoogleFooterHit(body)?.first
+    fun parseGoogleFooterHit(body: String): Pair<String, String>? {
+        val text = visibleHtmlText(body)
         var markerAt = -1
         for (m in footerMarkers) {
-            var i = text.indexOf(m)
-            while (i >= 0) { if (i > markerAt) markerAt = i; i = text.indexOf(m, i + 1) }
+            var i = text.indexOf(m, ignoreCase = true)
+            while (i >= 0) {
+                if (i > markerAt) markerAt = i
+                i = text.indexOf(m, startIndex = i + 1, ignoreCase = true)
+            }
         }
         if (markerAt < 0) return null
         val window = text.substring(maxOf(0, markerAt - 600), markerAt)
         var best: Triple<Int, String, String>? = null
         for ((code, names) in footerNames) for (n in names) {
-            val at = window.lastIndexOf(n)
+            val at = window.lastIndexOf(n, ignoreCase = true)
             if (at >= 0 && (best == null || at > best.first)) best = Triple(at, code, n)
         }
         return best?.let { it.second to it.third }
@@ -205,23 +218,9 @@ object NodeRegionChecker {
     /** 解析浏览器谷歌显示的国家：只认页脚，再看重定向地区域名。
      *  v2.11.56 删掉全文完整词兜底——页面里到处是「中国」诱饵词，正是新加坡误报中国的原因。 */
     fun parseGoogleCountry(finalUrl: String, body: String): String? {
-        parseGoogleFooter(body)?.let { return it }
-        val host = runCatching { URL(finalUrl).host.lowercase() }.getOrDefault("")
-        return when {
-            host.endsWith("google.com.hk") -> "HK"
-            host.endsWith("google.co.jp") -> "JP"
-            host.endsWith("google.com.sg") -> "SG"
-            host.endsWith("google.com.tw") -> "TW"
-            host.endsWith("google.co.kr") -> "KR"
-            host.endsWith("google.com.au") -> "AU"
-            host.endsWith("google.co.uk") -> "GB"
-            host.endsWith("google.de") -> "DE"
-            host.endsWith("google.fr") -> "FR"
-            host.endsWith("google.ca") -> "CA"
-            host.endsWith("google.com.br") -> "BR"
-            host.endsWith("google.co.in") -> "IN"
-            else -> null
-        }
+        // Google 域名会受 hl/gl、Cookie 和重定向策略影响，不代表当前代理出口国家。
+        // 只有页面明确给出“根据 IP 推断的位置”且命中地区词时才返回结果。
+        return parseGoogleFooter(body)
     }
 
     // 最近一次验证诊断，排查页显示，方便截图定位
@@ -278,7 +277,7 @@ object NodeRegionChecker {
     /** Gemini 是否真可用：地区不支持页也返回200，只看状态码必然全报可达（v55毛病）。
      *  先认不支持文案（中英日繁），再认真进入可用页的标记，都没有=未测到不假报。 */
     fun parseGemini(code: Int, finalUrl: String, body: String): Boolean? {
-        val text = unescapeUnicode(body)
+        val text = visibleHtmlText(body)
         val unsupported = listOf(
             "not available in your country", "isn't available in your country",
             "not supported in your country", "isn't supported in your country",
