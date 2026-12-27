@@ -79,7 +79,8 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
             return CHECK_INTERVAL_MS
         }
         lastProbeAt = System.currentTimeMillis()
-        val beforeTier = NodeRegionChecker.cached(service, leaf)?.tier()
+        // 即使缓存已过期，也保留上次分层用于比较；结果没变化就不重载，避免打断现有连接。
+        val beforeTier = NodeRegionChecker.storedTier(service, leaf)
         val result = withContext(Dispatchers.IO) { NodeRegionChecker.probe(leaf, delayMs, service) }
         if (currentAutoLeaf()?.first != leaf) return CHECK_INTERVAL_MS
         NodeRegionChecker.store(service, leaf, result)
