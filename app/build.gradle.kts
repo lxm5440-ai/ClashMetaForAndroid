@@ -1,4 +1,6 @@
+import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -34,8 +36,7 @@ tasks.getByName("clean", type = Delete::class) {
 
 val geoFilesDownloadDir = "src/main/assets"
 
-task("downloadGeoFiles") {
-
+tasks.register("downloadGeoFiles") {
     val geoFilesUrls = mapOf(
         "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb" to "geoip.metadb",
         "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat" to "geosite.dat",
@@ -46,12 +47,64 @@ task("downloadGeoFiles") {
 
     doLast {
         geoFilesUrls.forEach { (downloadUrl, outputFileName) ->
-            val url = URL(downloadUrl)
             val outputPath = file("$geoFilesDownloadDir/$outputFileName")
             outputPath.parentFile.mkdirs()
-            url.openStream().use { input ->
-                Files.copy(input, outputPath.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                println("$outputFileName downloaded to $outputPath")
+            val tempPath = outputPath.resolveSibling("${outputPath.name}.download")
+            var downloaded = false
+            var lastError: Exception? = null
+
+            for (attempt in 1..3) {
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = URL(downloadUrl).openConnection() as HttpURLConnection
+                    connection.connectTimeout = 15_000
+                    connection.readTimeout = 60_000
+                    connection.instanceFollowRedirects = true
+                    connection.connect()
+
+                    check(connection.responseCode in 200..299) {
+                        "HTTP ${connection.responseCode} while downloading $outputFileName"
+                    }
+
+                    connection.inputStream.use { input ->
+                        tempPath.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    check(tempPath.isFile && tempPath.length() > 0L) {
+                        "Downloaded file is empty: $outputFileName"
+                    }
+
+                    try {
+                        Files.move(
+                            tempPath.toPath(),
+                            outputPath.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                            StandardCopyOption.ATOMIC_MOVE
+                        )
+                    } catch (_: AtomicMoveNotSupportedException) {
+                        Files.move(
+                            tempPath.toPath(),
+                            outputPath.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING
+                        )
+                    }
+
+                    println("$outputFileName downloaded successfully")
+                    downloaded = true
+                    break
+                } catch (e: Exception) {
+                    lastError = e
+                    tempPath.delete()
+                    if (attempt < 3) {
+                        logger.warn("Download of $outputFileName failed (attempt $attempt/3): ${e.message}; retrying")
+                        Thread.sleep(1_000L * attempt)
+                    }
+                } finally {
+                    connection?.disconnect()
+                }
+            }
+
+            check(downloaded) {
+                "Failed to download $outputFileName after 3 attempts: ${lastError?.message}"
             }
         }
     }
