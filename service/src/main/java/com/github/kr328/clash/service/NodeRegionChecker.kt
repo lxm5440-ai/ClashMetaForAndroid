@@ -32,10 +32,11 @@ object NodeRegionChecker {
             val gem = when (gemini) { true -> "Gemini可达"; false -> "Gemini不支持地区"; null -> "Gemini未测到" }
             return "谷歌显示:$where·$gem $time"
         }
-        /** 分层：2=验证通过优先，1=未测/测不到，0=验证不通过降优先级 */
-        fun tier(): Int = when {
-            verdict == Verdict.REAL && gemini == true -> 2
-            verdict == Verdict.FAKE || gemini == false -> 0
+        /** 分层只依据真实出口地区：2=标称与实际一致且属于四个目标地区，1=未知，0=错标或出口不在目标范围。
+         * Gemini 可达性是独立信息，绝不参与节点地区真伪和优先级判定。 */
+        fun tier(): Int = when (verdict) {
+            Verdict.REAL -> 2
+            Verdict.FAKE -> 0
             else -> 1
         }
     }
@@ -65,15 +66,15 @@ object NodeRegionChecker {
         }?.first
     }
     fun judge(claim: String?, googleCountry: String?, geminiOk: Boolean?, reason: String? = null): Result {
-        // 以浏览器谷歌显示位置为准：谷歌显示与宣称一致且 Gemini 可达才算通过；
-        // 谷歌显示别的地区、或 Gemini 明确地区不支持 = 不通过（只降优先级）；
-        // 谷歌测不到 = UNKNOWN 明说测不到，不拿第三方 IP 库假报真。
+        // 目标地区只有台湾、新加坡、日本、美国。以 Google 页脚识别的实际出口为准：
+        // 标称与实际一致且实际属于目标地区才是真节点；错标或出口在范围外则判假。
+        // Gemini 是独立服务能力检查：账号、地区限制或无法确认都不能改变真实出口地区判定。
+        // 页脚无法识别时保持 UNKNOWN，不用 Gemini 或其他线索猜国家。
         val v = when {
-            claim == null -> Verdict.UNKNOWN
-            geminiOk == false -> Verdict.FAKE
+            claim !in allRegions -> Verdict.UNKNOWN
             googleCountry == null -> Verdict.UNKNOWN
+            googleCountry !in allRegions -> Verdict.FAKE
             googleCountry != claim -> Verdict.FAKE
-            geminiOk == null -> Verdict.SUSPECT
             else -> Verdict.REAL
         }
         return Result(v, googleCountry ?: "?", System.currentTimeMillis(), googleCountry, geminiOk, reason)
