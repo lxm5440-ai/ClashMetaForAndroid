@@ -48,7 +48,7 @@ private suspend fun regionSweepInner(context: Context, onProgress: (String) -> U
     val candidates = listOfNotNull(current) + rest
 
     try {
-        candidates.forEachIndexed { i, p ->
+        for ((i, p) in candidates.withIndex()) {
             // 用户若在两轮探测之间主动换节点，立即停止，不再抢占选择器。
             val selectedBeforeSwitch = withClash {
                 queryProxyGroup(manualName, ProxySort.Default)
@@ -56,7 +56,7 @@ private suspend fun regionSweepInner(context: Context, onProgress: (String) -> U
             val expectedSelection = lastSweepSelection ?: original
             if (selectedBeforeSwitch != expectedSelection) {
                 onProgress("检测到手动切换，已停止地区识别")
-                return@forEachIndexed
+                break
             }
 
             onProgress("识别${i + 1}/${candidates.size}")
@@ -80,7 +80,7 @@ private suspend fun regionSweepInner(context: Context, onProgress: (String) -> U
 
                 if (!switched) {
                     NodeRegionChecker.clearTesting(p.name)
-                    return@forEachIndexed
+                    break
                 }
 
                 // 在发起网络探测前再次确认，避免切换过程中用户手动选了其他节点。
