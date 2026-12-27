@@ -388,8 +388,15 @@ object NodeRegionChecker {
         e.commit(); exportVerdicts(c)
     }
     /** 列表角标：测中优先，其次真判定提示。 */
-    fun badgeFor(c: Context, name: String): String =
-        if (name in testing) "谷歌显示:测中…" else cached(c, name)?.badge().orEmpty()
+    fun badgeFor(c: Context, name: String): String {
+        if (name in testing) return "谷歌显示:测中…"
+        val result = cached(c, name) ?: return ""
+        val claimed = claimed(name)
+        val mismatch = claimed != null && result.google != null && claimed != result.google
+        return result.badge() + if (mismatch) {
+            "·标称" + countryName(claimed!!) + "≠出口" + countryName(result.google!!)
+        } else ""
+    }
     /** 把识别结果写到内核 home（filesDir/clash）只作提示存档；
      *  内核按判定分层：验证通过优先、未测其次、不通过降优先级，全不通过保底。旧拉黑名单迁移清空。 */
     fun exportVerdicts(c: Context) {
