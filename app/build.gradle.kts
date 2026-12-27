@@ -62,15 +62,20 @@ tasks.register("downloadGeoFiles") {
                     connection.instanceFollowRedirects = true
                     connection.connect()
 
-                    check(connection.responseCode in 200..299) {
-                        "HTTP ${connection.responseCode} while downloading $outputFileName"
+                    val responseCode = connection.responseCode
+                    check(responseCode in 200..299) {
+                        "HTTP $responseCode while downloading $outputFileName"
                     }
 
-                    connection.inputStream.use { input ->
+                    val expectedLength = connection.contentLengthLong
+                    val downloadedLength = connection.inputStream.use { input ->
                         tempPath.outputStream().use { output -> input.copyTo(output) }
                     }
-                    check(tempPath.isFile && tempPath.length() > 0L) {
+                    check(downloadedLength > 0L) {
                         "Downloaded file is empty: $outputFileName"
+                    }
+                    check(expectedLength <= 0L || downloadedLength == expectedLength) {
+                        "Incomplete download for $outputFileName: $downloadedLength/$expectedLength bytes"
                     }
 
                     try {
