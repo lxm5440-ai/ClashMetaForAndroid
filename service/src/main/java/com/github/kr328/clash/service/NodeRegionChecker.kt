@@ -325,22 +325,13 @@ object NodeRegionChecker {
 
     // 全局验证锁：手动测速与后台巡检不许同时测，防切换节点串出口
     private val probeLock = Any()
-    /** 当前出口真验证（调用前已切到目标节点）：谷歌显示位置 + Gemini 真可用性。 */
+    /** 当前出口地区识别（调用前已切到目标节点）：只读取 Google 搜索页脚的 IP 推断位置。 */
     fun probe(name: String, delayMs: Int, context: Context? = null): Result =
         synchronized(probeLock) {
             val g = googleProbe()
-            val gemFetch = getViaProxy("https://gemini.google.com/app", follow = true)
-            val gemini = gemFetch?.let { parseGemini(it.code, it.finalUrl, it.body) }
             val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-            saveDiag(context,
-                "$time 节点「$name」\n谷歌: ${g.diag}\n" +
-                "Gemini: HTTP ${gemFetch?.code}·" +
-                (gemFetch?.error?.let { "请求失败:$it" } ?: when (gemini) {
-                    true -> "页面可用标记已确认"
-                    false -> "明确地区限制"
-                    null -> "未能确认（不等于不可用）"
-                }))
-            judge(claimed(name), g.country, gemini, g.reason)
+            saveDiag(context, "$time 节点「$name」\n谷歌页脚: ${g.diag}")
+            judge(claimed(name), g.country, null, g.reason)
         }
     private fun prefs(c: Context) = c.getSharedPreferences("node_region", Context.MODE_PRIVATE)
     // 地区范围：自动组只从所选地区选。SG/JP/US/TW 任意组合，默认全选。
