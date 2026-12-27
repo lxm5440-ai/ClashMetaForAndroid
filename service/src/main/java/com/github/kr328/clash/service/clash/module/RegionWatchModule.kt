@@ -80,7 +80,7 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
         }
         lastProbeAt = System.currentTimeMillis()
         val beforeTier = NodeRegionChecker.cached(service, leaf)?.tier()
-        val result = withContext(Dispatchers.IO) { NodeRegionChecker.probe(leaf, delayMs) }
+        val result = withContext(Dispatchers.IO) { NodeRegionChecker.probe(leaf, delayMs, service) }
         if (currentAutoLeaf()?.first != leaf) return CHECK_INTERVAL_MS
         NodeRegionChecker.store(service, leaf, result)
         verifiedNode = leaf

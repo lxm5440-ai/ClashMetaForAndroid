@@ -36,10 +36,30 @@ private suspend fun regionSweepInner(context: Context, onProgress: (String) -> U
         candidates.forEachIndexed { i, p ->
             onProgress("识别${i + 1}/${candidates.size}")
             NodeRegionChecker.markTesting(p.name)
-            withClash { patchSelector(manualName, p.name) }
-            delay(600)
-            val r = withContext(Dispatchers.IO) { NodeRegionChecker.probe(p.name, p.delay) }
-            NodeRegionChecker.store(context, p.name, r)
+            try {
+                withClash { patchSelector(manualName, p.name) }
+                // 确认真切到该节点再测，防没切过去测到上一个节点出口串判
+                var switched = false
+                repeat(5) {
+                    delay(400)
+                    val now = runCatching {
+                        withClash { queryProxyGroup(manualName, ProxySort.Default) }.now
+                    }.getOrNull()
+                    if (now == p.name) { switched = true; return@repeat }
+                }
+                if (!switched) {
+                    NodeRegionChecker.clearTesting(p.name)
+                    return@forEachIndexed
+                }
+                delay(500)
+                val r = withContext(Dispatchers.IO) {
+                    NodeRegionChecker.probe(p.name, p.delay, context)
+                }
+                NodeRegionChecker.store(context, p.name, r)
+            } catch (e: Exception) {
+                NodeRegionChecker.clearTesting(p.name)
+                throw e
+            }
         }
         if (candidates.isNotEmpty()) {
             NodeRegionChecker.exportVerdicts(context)

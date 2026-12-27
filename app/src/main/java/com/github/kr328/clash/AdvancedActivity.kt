@@ -14,6 +14,7 @@ import android.widget.Toast
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.LogMessage
+import com.github.kr328.clash.service.NodeRegionChecker
 import com.github.kr328.clash.service.model.AccessControlMode
 import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.common.util.intent
@@ -140,6 +141,14 @@ class AdvancedActivity : Activity(), CoroutineScope by MainScope() {
                 "不打开浏览器。验证通过的优先按延迟选，不通过只降优先级，全不通过仍保底上网，不拉黑。" +
                 "节点列表会显示「谷歌显示:新加坡·Gemini可达」和测的时间，测不到会明说。"
         ))
+        val diagText = TextView(this).apply {
+            text = "最近验证诊断：\n" + NodeRegionChecker.latestDiag(this@AdvancedActivity)
+            textSize = 13f; setTextColor(subColor)
+        }
+        root.addView(diagText)
+        root.addView(button("刷新验证诊断") {
+            diagText.text = "最近验证诊断：\n" + NodeRegionChecker.latestDiag(this@AdvancedActivity)
+        })
         root.addView(button("打开浏览器核对谷歌位置") {
             runCatching {
                 startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/")))
