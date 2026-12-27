@@ -3,6 +3,7 @@ package com.github.kr328.clash.service
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -115,14 +116,16 @@ object NodeRegionChecker {
                         var total = 0
                         val body = (if (code in 200..399) c.inputStream else c.errorStream)
                             ?.use { input ->
-                                val chunk = ByteArray(16 * 1024)
+                                // Reader 跨块处理 UTF-8 多字节字符，避免中文页脚刚好被块边界切断。
+                                val reader = InputStreamReader(input, Charsets.UTF_8)
+                                val chunk = CharArray(8 * 1024)
                                 val window = StringBuilder(256 * 1024)
                                 val cap = if (scanGoogle) 3 * 1024 * 1024 else 256 * 1024
                                 while (total < cap) {
-                                    val read = input.read(chunk)
+                                    val read = reader.read(chunk)
                                     if (read < 0) break
                                     total += read
-                                    window.append(String(chunk, 0, read, Charsets.UTF_8))
+                                    window.append(chunk, 0, read)
                                     if (window.length > 256 * 1024) {
                                         window.delete(0, window.length - 256 * 1024)
                                     }
