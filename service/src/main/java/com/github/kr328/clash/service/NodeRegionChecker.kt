@@ -332,7 +332,11 @@ object NodeRegionChecker {
             saveDiag(context,
                 "$time 节点「$name」\n谷歌: ${g.diag}\n" +
                 "Gemini: HTTP ${gemFetch?.code}·" +
-                when (gemini) { true -> "真可用"; false -> "不支持地区"; null -> "未测到" })
+                (gemFetch?.error?.let { "请求失败:$it" } ?: when (gemini) {
+                    true -> "页面可用标记已确认"
+                    false -> "明确地区限制"
+                    null -> "未能确认（不等于不可用）"
+                }))
             judge(claimed(name), g.country, gemini, g.reason)
         }
     private fun prefs(c: Context) = c.getSharedPreferences("node_region", Context.MODE_PRIVATE)
