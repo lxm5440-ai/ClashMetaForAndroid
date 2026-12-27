@@ -4,7 +4,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
-import org.json.JSONObject
+import org.json.JSONArray
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
@@ -51,8 +51,7 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
 
     /** 配置重载可能影响现有连接；有活动连接时先挂起，空闲后再应用新分层。 */
     private fun hasActiveConnections(): Boolean = runCatching {
-        val connections = JSONObject(Clash.queryConnections()).optJSONArray("connections")
-        (connections?.length() ?: 0) > 0
+        JSONArray(Clash.queryConnections()).length() > 0
     }.getOrDefault(true)
 
     private fun applyPendingReload() {
