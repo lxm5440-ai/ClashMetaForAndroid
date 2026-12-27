@@ -1,4 +1,5 @@
 package com.github.kr328.clash
+
 import com.github.kr328.clash.service.NodeRegionChecker
 
 import android.content.Context
@@ -6,6 +7,7 @@ import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.util.withClash
 import com.github.kr328.clash.util.withProfile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -13,61 +15,113 @@ import kotlinx.coroutines.withContext
  * 真实地区识别一轮（手动测速时）：逐个切到候选节点经代理查谷歌显示位置+Gemini可达。
  * 网速优先：最多测延迟最低 5 个、2 小时内已验证通过的跳过不重复测；
  * 切换会短暂影响当前连接，所以只在用户手动测速时跑，后台巡检不切节点。
- * 无论成功失败都恢复原选择，手动锁定不抢。
+ * 结束时仅在选择器仍停留在本轮最后切换的节点时恢复原选择，避免覆盖用户手动选择。
  */
 private val sweeping = java.util.concurrent.atomic.AtomicBoolean(false)
+
 suspend fun regionSweep(context: Context, onProgress: (String) -> Unit = {}) {
     if (!sweeping.compareAndSet(false, true)) return
-    try { regionSweepInner(context, onProgress) } finally { sweeping.set(false) }
+    try {
+        regionSweepInner(context, onProgress)
+    } finally {
+        sweeping.set(false)
+    }
 }
+
 private suspend fun regionSweepInner(context: Context, onProgress: (String) -> Unit) {
     val manualName = "节点选择·新日美台（自动/手动）"
     val group = withClash { queryProxyGroup(manualName, ProxySort.Default) }
     val original = group.now
-    // 手动测速立即真测：当前节点必测第一个（不看旧缓存），再测延迟最低候选，总数最多6个
+    var lastSweepSelection: String? = null
+
+    // 当前节点必测第一个（不看旧缓存），再测延迟最低候选，总数最多 6 个。
     val current = group.proxies.firstOrNull { !it.isGroup && it.name == original }
     val rest = group.proxies
-        .filter { p -> !p.isGroup && p.name != original && NodeRegionChecker.claimed(p.name) in setOf<String?>("SG", "JP", "US", "TW") }
+        .filter { p ->
+            !p.isGroup && p.name != original &&
+                NodeRegionChecker.claimed(p.name) in setOf<String?>("SG", "JP", "US", "TW")
+        }
         .filter { p -> p.delay in 1..10000 }
         .filter { p -> NodeRegionChecker.cached(context, p.name)?.tier() != 2 }
-        .sortedBy { it.delay }.take(5)
+        .sortedBy { it.delay }
+        .take(5)
     val candidates = listOfNotNull(current) + rest
+
     try {
         candidates.forEachIndexed { i, p ->
+            // 用户若在两轮探测之间主动换节点，立即停止，不再抢占选择器。
+            val selectedBeforeSwitch = withClash {
+                queryProxyGroup(manualName, ProxySort.Default)
+            }.now
+            val expectedSelection = lastSweepSelection ?: original
+            if (selectedBeforeSwitch != expectedSelection) {
+                onProgress("检测到手动切换，已停止地区识别")
+                return@forEachIndexed
+            }
+
             onProgress("识别${i + 1}/${candidates.size}")
             NodeRegionChecker.markTesting(p.name)
             try {
                 withClash { patchSelector(manualName, p.name) }
-                // 确认真切到该节点再测，防没切过去测到上一个节点出口串判
+                lastSweepSelection = p.name
+
+                // 确认真正切换成功；使用 break，避免已成功后仍继续等待。
                 var switched = false
-                repeat(5) {
+                for (attempt in 0 until 5) {
                     delay(400)
                     val now = runCatching {
                         withClash { queryProxyGroup(manualName, ProxySort.Default) }.now
                     }.getOrNull()
-                    if (now == p.name) { switched = true; return@repeat }
+                    if (now == p.name) {
+                        switched = true
+                        break
+                    }
                 }
+
                 if (!switched) {
                     NodeRegionChecker.clearTesting(p.name)
                     return@forEachIndexed
                 }
+
+                // 在发起网络探测前再次确认，避免切换过程中用户手动选了其他节点。
+                val stillSelected = runCatching {
+                    withClash { queryProxyGroup(manualName, ProxySort.Default) }.now == p.name
+                }.getOrDefault(false)
+                if (!stillSelected) {
+                    NodeRegionChecker.clearTesting(p.name)
+                    onProgress("检测到手动切换，已停止地区识别")
+                    return@forEachIndexed
+                }
+
                 delay(500)
-                val r = withContext(Dispatchers.IO) {
+                val result = withContext(Dispatchers.IO) {
                     NodeRegionChecker.probe(p.name, p.delay, context)
                 }
-                NodeRegionChecker.store(context, p.name, r)
+                NodeRegionChecker.store(context, p.name, result)
             } catch (e: Exception) {
                 NodeRegionChecker.clearTesting(p.name)
                 throw e
             }
         }
+
         if (candidates.isNotEmpty()) {
             NodeRegionChecker.exportVerdicts(context)
-            withProfile { queryActive()?.let { a -> setActive(a) } }
+            withProfile { queryActive()?.let { active -> setActive(active) } }
         }
     } finally {
-        if (original.isNotBlank()) {
-            runCatching { withClash { patchSelector(manualName, original) } }
+        // 即使调用方取消协程也尽力收尾；但绝不覆盖用户在测速期间的新选择。
+        withContext(NonCancellable) {
+            val sweepSelection = lastSweepSelection
+            if (original.isNotBlank() && sweepSelection != null) {
+                val currentSelection = runCatching {
+                    withClash { queryProxyGroup(manualName, ProxySort.Default) }.now
+                }.getOrNull()
+                if (currentSelection == sweepSelection) {
+                    runCatching {
+                        withClash { patchSelector(manualName, original) }
+                    }
+                }
+            }
         }
     }
 }
