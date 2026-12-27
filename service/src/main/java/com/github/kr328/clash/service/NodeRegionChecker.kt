@@ -181,12 +181,27 @@ object NodeRegionChecker {
         text = Regex("(?is)<script.*?</script>").replace(text, " ")
         text = Regex("(?is)<style.*?</style>").replace(text, " ")
         text = Regex("<[^>]+>").replace(text, " ")
-        val entities = mapOf(
-            "&nbsp;" to " ", "&#160;" to " ", "&amp;" to "&",
-            "&lt;" to "<", "&gt;" to ">", "&quot;" to "\\\"",
-            "&#39;" to "'", "&apos;" to "'")
-        for ((entity, value) in entities) text = text.replace(entity, value, ignoreCase = true)
-        return text
+        return Regex("&(#x[0-9a-fA-F]+|#\\d+|nbsp|amp|lt|gt|quot|apos);", RegexOption.IGNORE_CASE)
+            .replace(text) { match ->
+                val entity = match.groupValues[1]
+                when {
+                    entity.equals("nbsp", true) -> " "
+                    entity.equals("amp", true) -> "&"
+                    entity.equals("lt", true) -> "<"
+                    entity.equals("gt", true) -> ">"
+                    entity.equals("quot", true) -> "\\\""
+                    entity.equals("apos", true) || entity == "#39" -> "'"
+                    entity.startsWith("#x", true) ->
+                        entity.substring(2).toIntOrNull(16)?.let {
+                            runCatching { String(Character.toChars(it)) }.getOrNull()
+                        } ?: match.value
+                    entity.startsWith("#") ->
+                        entity.substring(1).toIntOrNull()?.let {
+                            runCatching { String(Character.toChars(it)) }.getOrNull()
+                        } ?: match.value
+                    else -> match.value
+                }
+            }
     }
     /** 只认页脚结构块：剥脚本/样式后取最后一个 IP 推断标记（页脚在尾部，
      *  早期脚本里的标记和「中国」等诱饵词不算），标记前600字内最近的国家/城市名。 */
