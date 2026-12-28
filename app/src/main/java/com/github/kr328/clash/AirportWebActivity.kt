@@ -39,7 +39,7 @@ import androidx.webkit.WebViewFeature
 /**
  * Built-in airport website page, login remembered per Clash profile.
  * Blank fixes v2.11.59: profile attached before settings/navigation,
- * full SPA settings, UA without "; wv", progress + error/retry UI,
+ * full SPA settings, system default UA (Cloudflare check), progress + error/retry UI,
  * delayed blank check (SPA renders after load), one auto retry,
  * script/SSL/render errors shown. Without WebView multi-profile the
  * global login is wiped whenever another Clash profile opens it.
@@ -109,8 +109,14 @@ class AirportWebActivity : Activity() {
             setOnClickListener { confirmClearLogin() }
         }, weighted())
         actions.addView(Button(this).apply {
-            text = "关闭"
-            setOnClickListener { finish() }
+            text = "浏览器打开"
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                } catch (e: Exception) {
+                    Toast.makeText(this@AirportWebActivity, "没有可用的浏览器", Toast.LENGTH_SHORT).show()
+                }
+            }
         }, weighted())
         bar.addView(actions)
         root.addView(bar, LinearLayout.LayoutParams(
@@ -149,7 +155,6 @@ class AirportWebActivity : Activity() {
                 mediaPlaybackRequiresUserGesture = false
                 allowFileAccess = false
                 allowContentAccess = true
-                userAgentString = userAgentString.replace("; wv", "").replace("Version/4.0 ", "")
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -177,7 +182,9 @@ class AirportWebActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView?,
                     request: WebResourceRequest?): Boolean {
                     val u = request?.url?.toString().orEmpty()
-                    if (u.startsWith("http://") || u.startsWith("https://")) return false
+                    if (listOf("http:", "https:", "about:", "data:", "blob:", "javascript:")
+                            .any { u.startsWith(it) }) return false
+                    if (request?.isForMainFrame != true) return false
                     return try {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))); true
                     } catch (e: Exception) { true }
@@ -222,7 +229,13 @@ class AirportWebActivity : Activity() {
                 }
                 override fun onReceivedHttpError(view: WebView?,
                     request: WebResourceRequest?, response: WebResourceResponse?) {
-                    if (request?.isForMainFrame == true && (response?.statusCode ?: 0) >= 400) {
+                    val challenge = response?.responseHeaders?.entries?.any {
+                        it.key.equals("cf-mitigated", true) && it.value == "challenge"
+                    } == true
+                    if (request?.isForMainFrame == true && challenge) {
+                        showStatus("网站在做安全验证：稍等；过不去就换个节点刷新，或点「浏览器打开」。")
+                        loadFailed = true
+                    } else if (request?.isForMainFrame == true && (response?.statusCode ?: 0) >= 400) {
                         loadFailed = true
                         showStatus("官网返回 ${response?.statusCode}：点「刷新」重试。")
                     }
