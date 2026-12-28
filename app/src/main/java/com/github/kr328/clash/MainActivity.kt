@@ -1,5 +1,5 @@
 package com.github.kr328.clash
-import com.github.kr328.clash.service.NodeRegionChecker
+import com.github.kr328.clash.service.LegacyCleanup
 
 import android.content.ClipboardManager
 import android.content.Context
@@ -89,7 +89,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                         Event.ProfileLoaded, Event.ProfileChanged -> design.fetch()
                         Event.ProfileUpdateCompleted -> {
                             design.fetch()
-                            NodeRegionChecker.cleanupLegacy(this@MainActivity)
+                            LegacyCleanup.run(this@MainActivity)
 
                             if (refreshing) {
                                 refreshing = false
@@ -133,13 +133,6 @@ class MainActivity : BaseActivity<MainDesign>() {
                                     },
                                     testGroup = { group, _ ->
                                         withClash { healthCheck(group) }
-                                    },
-                                    scopeOf = { NodeRegionChecker.scope(this@MainActivity) },
-                                    claimedOf = { name -> NodeRegionChecker.claimed(name) },
-                                    onScope = { scope ->
-                                        NodeRegionChecker.setScope(this@MainActivity, scope)
-                                        withProfile { queryActive()?.let { a -> setActive(a) } }
-                                        design.fetchCurrentNode()
                                     },
                                     openFull = { startActivity(ProxyActivity::class.intent) },
                                     onChanged = { design.fetchCurrentNode() },

@@ -75,7 +75,7 @@ class AdvancedActivity : Activity(), CoroutineScope by MainScope() {
                 "例：DOMAIN-SUFFIX,example.com,DIRECT\n" +
                 "例：DOMAIN-KEYWORD,ads,REJECT\n" +
                 "例：GEOSITE,cn,DIRECT\n" +
-                "最多200条；谷歌/GPT域名和指向其他地区节点的规则会被自动丢弃。"
+                "最多200条；谷歌/GPT域名和指向具体节点/其他组的规则会被自动丢弃。"
         ))
         rulesEdit = EditText(this).apply {
             setText(runCatching { rulesFile().readText() }.getOrDefault(""))

@@ -28,7 +28,7 @@ var processors = []processor{
 	patchTun,
 	patchListeners,
 	patchProviders,
-	patchAutoSelectOnlyRegions,
+	patchAutoSelect,
 	patchCustomRules,
 	validConfig,
 }
@@ -166,38 +166,21 @@ func validConfig(cfg *config.RawConfig, _ string) error {
 	return nil
 }
 
-// 自动优选：只许新加坡 / 日本 / 美国 / 台湾，其他地区连临时兜底都不行。
-// 做法在加载配置时强制改写（订阅怎么更新都生效，override 也绕不过）：
-//  1. 新建 url-test 组「自动优选·新日美台」，每 300 秒测一轮延迟，
-//     选延迟最低的；当前节点失效或比最快慢 100ms 以上才自动切走。
-//     自动组只纳入页脚确认地区正确的节点；未测节点作为候补，确认错误的节点跳过。
-//  2. 订阅里写死的节点只保留新/日/美/台，其余节点直接删掉，
-//     全局模式里也选不到其他地区；有新/日/美/台写死节点时连
-//     proxy-providers 一起删，防止 provider 里混入其他地区。
-//  3. 没有写死节点、只有 provider 时，用 filter 只收新/日/美/台，
-//     并关掉 provider 自带测速（不去连其他地区节点测延迟）。
-//  4. 最上面加 select 组「节点选择·新日美台（自动/手动）」：第一项是
-//     自动优选组（默认选中），后面是全部新/日/美/台节点。用户点某个
-//     节点即手动锁定，自动测速不会抢回；点回第一项即恢复自动。
-//     手动选择只在本次运行有效，重启/重载配置后回到自动优选
-//     （patchProfile 里 StoreSelected=false）。
-//  5. 其他所有代理组一律改成只指向节点选择组（纯直连/拒绝组除外），
-//     规则里直达某个其他地区节点的也改到节点选择组。
-//  6. 自动优选组为空（新/日/美/台全没了）时 empty-fallback=REJECT，
-//     宁可打不开，也绝不临时串到其他地区或悄悄直连。
+// 自动优选：全部真实节点一起测速，选延迟最低的，不按国家分组/限制。
+//  - 只排除剩余流量、到期、官网、订阅信息等非节点条目；provider 节点一并纳入。
+//  - 「节点选择」组第一项是自动优选（默认）；点某个节点即手动锁定，
+//    点回第一项恢复自动。
+//  - 其他代理组（纯直连/拒绝组除外）统一指向节点选择组。
 const autoSelectGroupName = "自动优选·最低延迟（点此恢复自动）"
 const manualSelectGroupName = "节点选择·自动/手动"
 
 var (
-	autoSelectIncludePattern = `(?i)(新加坡|狮城|Singapore|🇸🇬|(^|[^A-Za-z])SG([^A-Za-z]|$)|日本|东京|大阪|Japan|Tokyo|Osaka|🇯🇵|(^|[^A-Za-z])JP([^A-Za-z]|$)|美国|洛杉矶|纽约|西雅图|硅谷|达拉斯|芝加哥|休斯顿|凤凰城|拉斯维加斯|波特兰|丹佛|迈阿密|亚特兰大|United States|America|🇺🇸|(^|[^A-Za-z])USA?([^A-Za-z]|$)|台湾|台灣|台北|臺北|新北|高雄|台中|臺中|台南|臺南|桃园|桃園|新竹|基隆|嘉义|嘉義|Taiwan|Taipei|Kaohsiung|Taichung|Tainan|🇹🇼|(^|[^A-Za-z])TW([^A-Za-z]|$))`
 	autoSelectExcludePattern = `(?i)(剩余|流量|到期|过期|官网|订阅|套餐|重置|Traffic|Expire)`
-	autoSelectIncludeRegexp  = regexp.MustCompile(autoSelectIncludePattern)
 	autoSelectExcludeRegexp  = regexp.MustCompile(autoSelectExcludePattern)
 )
 
 func isAutoSelectNode(name string) bool {
-	// v2.11.60: no country selection; every real node joins,
-	// url-test picks the lowest latency directly.
+	// Every real node joins; url-test picks the lowest latency.
 	return !autoSelectExcludeRegexp.MatchString(name)
 }
 
@@ -219,74 +202,7 @@ func autoSelectStringList(value any) []string {
 }
 
 
-// 自动优选只按延迟选（url-test），不做任何出口检测、不排除节点。
-
-var regionPatterns = map[string]*regexp.Regexp{
-	"SG": regexp.MustCompile(`(?i)(新加坡|狮城|Singapore|🇸🇬|(^|[^A-Za-z])SG([^A-Za-z]|$))`),
-	"JP": regexp.MustCompile(`(?i)(日本|东京|大阪|Japan|Tokyo|Osaka|🇯🇵|(^|[^A-Za-z])JP([^A-Za-z]|$))`),
-	"US": regexp.MustCompile(`(?i)(美国|洛杉矶|纽约|西雅图|硅谷|达拉斯|芝加哥|休斯顿|凤凰城|拉斯维加斯|波特兰|丹佛|迈阿密|亚特兰大|United States|America|🇺🇸|(^|[^A-Za-z])USA?([^A-Za-z]|$))`),
-	"TW": regexp.MustCompile(`(?i)(台湾|台灣|台北|臺北|新北|高雄|台中|臺中|台南|臺南|桃园|桃園|新竹|基隆|嘉义|嘉義|Taiwan|Taipei|Kaohsiung|Taichung|Tainan|🇹🇼|(^|[^A-Za-z])TW([^A-Za-z]|$))`),
-}
-
-func nodeRegion(name string) string {
-	if autoSelectExcludeRegexp.MatchString(name) {
-		return "" // 流量/到期信息节点、南美等不算四地
-	}
-	// 国旗最可信，先按国旗判，防「🇹🇼台湾 日本中转」被后面的词抢走
-	for code, flag := range map[string]string{"SG": "🇸🇬", "JP": "🇯🇵", "US": "🇺🇸", "TW": "🇹🇼"} {
-		if strings.Contains(name, flag) {
-			return code
-		}
-	}
-	for _, code := range []string{"SG", "JP", "US", "TW"} {
-		if regionPatterns[code].MatchString(name) {
-			return code
-		}
-	}
-	return ""
-}
-
-// 地区范围（新加坡/日本/美国/台湾四个开关）：自动组只从开着的地区选。
-func loadRegionScope() map[string]bool {
-	scope := map[string]bool{"SG": true, "JP": true, "US": true, "TW": true}
-	// v2.11.53 加台湾：新版写 region_scope_v2.txt（用户关台湾也尊重）；
-	// 只有旧文件时自动补台湾，升级后第一次加载就生效，不等界面重写。
-	data, err := os.ReadFile(C.Path.Resolve("region_scope_v2.txt"))
-	legacy := false
-	if err != nil {
-		data, err = os.ReadFile(C.Path.Resolve("region_scope.txt"))
-		legacy = true
-	}
-	if err != nil {
-		return scope
-	}
-	picked := map[string]bool{}
-	for _, part := range strings.Split(strings.TrimSpace(string(data)), ",") {
-		part = strings.TrimSpace(part)
-		if part == "SG" || part == "JP" || part == "US" || part == "TW" {
-			picked[part] = true
-		}
-	}
-	if len(picked) == 0 {
-		return scope
-	}
-	if legacy {
-		picked["TW"] = true
-	}
-	return picked
-}
-
-func scopeFilterPattern(scope map[string]bool) string {
-	parts := make([]string, 0, 4)
-	for _, code := range []string{"SG", "JP", "US", "TW"} {
-		if scope[code] {
-			parts = append(parts, regionPatterns[code].String())
-		}
-	}
-	return "(" + strings.Join(parts, "|") + ")"
-}
-
-func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
+func patchAutoSelect(cfg *config.RawConfig, _ string) error {
 	matchedNames := make([]string, 0)
 	keptProxies := make([]map[string]any, 0, len(cfg.Proxy))
 	removedNames := make(map[string]bool)
@@ -294,7 +210,7 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 	for _, proxy := range cfg.Proxy {
 		name, _ := proxy["name"].(string)
 		if name != "" && isAutoSelectNode(name) {
-			// 去掉链式前置代理，防止借其他地区中转出去。
+			// 去掉链式前置代理，测到的就是节点本身的延迟。
 			delete(proxy, "dialer-proxy")
 			delete(proxy, "dialer-proxy-group")
 			matchedNames = append(matchedNames, name)
@@ -310,7 +226,7 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 		"type":            "url-test",
 		"url":             "http://www.gstatic.com/generate_204",
 		"interval":        300,
-		"tolerance":       50, // 容差加大：延迟差<100ms不切换，防抖动频繁换节点断GPT流式长连接
+		"tolerance":       50, // 延迟差在 50ms 内不切换，防抖动
 		"timeout":          3000,
 		"max-failed-times": 2,
 		"lazy":            false,
@@ -329,7 +245,7 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 		autoGroup["exclude-filter"] = autoSelectExcludePattern
 
 		for _, provider := range cfg.ProxyProvider {
-			// 关掉 provider 自带测速，不去连其他地区节点。
+			// 关掉 provider 自带测速，统一由自动优选组测。
 			if healthCheck, ok := provider["health-check"].(map[string]any); ok {
 				healthCheck["enable"] = false
 			}
@@ -398,7 +314,7 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 			continue
 		}
 
-		// 其余组全部只指向节点选择组，不留任何其他地区入口。
+		// 其余组全部只指向节点选择组。
 		group["type"] = "select"
 		group["proxies"] = []string{manualSelectGroupName}
 		group["empty-fallback"] = "REJECT"
@@ -445,7 +361,7 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 	}
 	cfg.Rule = append(forcedRules, cfg.Rule...)
 
-	log.Infoln("auto-select only SG/JP/US/TW: %d explicit nodes, %d removed",
+	log.Infoln("auto-select: %d explicit nodes, %d info entries removed",
 		len(matchedNames), len(removedNames))
 
 	return nil
@@ -458,7 +374,7 @@ var customRulesApplied int
 // 自定义规则（学 FlClash 覆写/自定义规则）：独立文件 custom_rules.txt，
 // 订阅每日更新只覆盖 config.yaml，不覆盖此文件，故更新不丢。
 // 安全边界：目标只许 DIRECT/REJECT/节点选择组，PROXY/GLOBAL/自动等别名
-// 一律改到节点选择组，防借自定义规则绕到其他地区；谷歌/GPT域名不许改。
+// 一律改到节点选择组；谷歌/GPT域名不许改。
 func patchCustomRules(cfg *config.RawConfig, _ string) error {
 	customRulesApplied = 0
 	if customRulesDisabled {
@@ -523,7 +439,7 @@ func patchCustomRules(cfg *config.RawConfig, _ string) error {
 			parts[ti] = manualSelectGroupName
 		default:
 			if parts[ti] != manualSelectGroupName {
-				continue // 其他目标一律丢弃，防绕地区限制
+				continue // 其他目标一律丢弃
 			}
 		}
 		parts[0] = typ

@@ -24,15 +24,11 @@ class NodeSheet(
     private val loadGroup: suspend (String) -> ProxyGroup,
     private val selectNode: suspend (String, String) -> Unit,
     private val testGroup: suspend (String, (String) -> Unit) -> Unit,
-    private val scopeOf: () -> Set<String> = { setOf("SG", "JP", "US", "TW") },
-    private val claimedOf: (String) -> String? = { null },
-    private val onScope: suspend (Set<String>) -> Unit = {},
     private val openFull: () -> Unit,
     private val onChanged: suspend () -> Unit,
 ) {
     private lateinit var dialog: AppBottomSheetDialog
     private lateinit var groupBar: LinearLayout
-    private lateinit var scopeBar: LinearLayout
     private lateinit var tvTest: TextView
     private lateinit var tvEmpty: TextView
     private lateinit var list: RecyclerView
@@ -45,7 +41,6 @@ class NodeSheet(
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_orion_nodes, null)
 
         groupBar = view.findViewById(R.id.nodeGroups)
-        scopeBar = view.findViewById(R.id.nodeScope)
         tvTest = view.findViewById(R.id.nodeTest)
         tvEmpty = view.findViewById(R.id.nodeEmpty)
         list = view.findViewById(R.id.nodeList)
@@ -89,7 +84,6 @@ class NodeSheet(
                 list.visibility = View.GONE
             } else {
                 buildChips()
-                buildScope()
                 select(names.first())
             }
         }
@@ -129,45 +123,6 @@ class NodeSheet(
         }
     }
 
-    // 新加坡/日本/美国/台湾四个板块各自一个开关按钮，任意组合（只台/新日/日美台…），至少留一个。
-    // 自动组只从开着的地区里按延迟选，列表也只显示开着的地区。
-    private fun buildScope() {
-        scopeBar.removeAllViews()
-        val regions = listOf("SG" to "新加坡", "JP" to "日本", "US" to "美国", "TW" to "台湾")
-        val curScope = scopeOf()
-        regions.forEach { (code, label) ->
-            val on = code in curScope
-            val chip = TextView(context).apply {
-                text = (if (on) "✓ " else "") + label
-                textSize = 13f
-                setPadding(dp(14), dp(7), dp(14), dp(7))
-                setBackgroundResource(if (on) R.drawable.bg_orion_chip_on else R.drawable.bg_orion_chip_off)
-                setTextColor(
-                    if (on) ContextCompat.getColor(context, android.R.color.white)
-                    else context.resolveThemedColor(com.google.android.material.R.attr.colorPrimary)
-                )
-                setOnClickListener {
-                    val cur = scopeOf().toMutableSet()
-                    if (code in cur) {
-                        if (cur.size <= 1) return@setOnClickListener
-                        cur.remove(code)
-                    } else cur.add(code)
-                    scope.launch(Dispatchers.Main) {
-                        try { onScope(cur) } catch (e: Exception) {}
-                        buildScope()
-                        try { reload() } catch (e: Exception) {}
-                        onChanged()
-                    }
-                }
-            }
-            val lp = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            lp.marginEnd = dp(8)
-            scopeBar.addView(chip, lp)
-        }
-    }
-
     private fun select(name: String) {
         current = name
         styleChips()
@@ -185,20 +140,8 @@ class NodeSheet(
         val group = loadGroup(name)
 
         if (name == current) {
-            val scope = scopeOf()
-            val shown = group.proxies.filter { p ->
-                val c = claimedOf(p.name)
-                p.isGroup || c == null || c !in setOf("SG", "JP", "US", "TW") || c in scope
-            }
-            adapter.submit(shown, group.now, group.type == "Selector")
-            // 选了台湾但订阅里没有台湾节点：明说，不让用户以为台湾组坏了/卡死
-            val hasTw = group.proxies.any { !it.isGroup && claimedOf(it.name) == "TW" }
-            if ("TW" in scope && !hasTw && group.proxies.any { !it.isGroup }) {
-                tvEmpty.text = "订阅里没有台湾节点，自动优选只从其他已选地区选"
-                tvEmpty.visibility = View.VISIBLE
-            } else if (group.proxies.isNotEmpty()) {
-                tvEmpty.visibility = View.GONE
-            }
+            adapter.submit(group.proxies, group.now, group.type == "Selector")
+            tvEmpty.visibility = if (group.proxies.isEmpty()) View.VISIBLE else View.GONE
         }
     }
 

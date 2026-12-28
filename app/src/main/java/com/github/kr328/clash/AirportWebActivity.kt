@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.net.http.SslError
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -12,7 +13,10 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -36,7 +40,9 @@ import androidx.webkit.WebViewFeature
  * Built-in airport website page, login remembered per Clash profile.
  * Blank fixes v2.11.59: profile attached before settings/navigation,
  * full SPA settings, UA without "; wv", progress + error/retry UI,
- * blank-body auto-retry once. Never silent white screen.
+ * delayed blank check (SPA renders after load), one auto retry,
+ * script/SSL/render errors shown. Without WebView multi-profile the
+ * global login is wiped whenever another Clash profile opens it.
  */
 class AirportWebActivity : Activity() {
     private lateinit var webView: WebView
@@ -46,6 +52,8 @@ class AirportWebActivity : Activity() {
     private var profileKey: String = "default"
     private var targetUrl: String = ""
     private var retriedBlank = false
+    private var lastScriptError = ""
+    private var loadFailed = false
     private val handler = Handler(Looper.getMainLooper())
     private val cookieManager: CookieManager
         get() = webProfile?.cookieManager ?: CookieManager.getInstance()
@@ -69,8 +77,7 @@ class AirportWebActivity : Activity() {
             setBackgroundColor(Color.WHITE)
         }
         val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
             setBackgroundColor(barBg)
             val pad = (12 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad / 2, pad, pad / 2)
@@ -81,12 +88,14 @@ class AirportWebActivity : Activity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             setTextColor(titleColor)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        bar.addView(Button(this).apply {
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun weighted() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        actions.addView(Button(this).apply {
             text = "刷新"
-            setOnClickListener { retriedBlank = false; showStatus("正在打开官网…"); webView.reload() }
-        })
-        bar.addView(Button(this).apply {
+            setOnClickListener { retriedBlank = false; showStatus("正在打开官网…"); webView.loadUrl(webView.url ?: targetUrl) }
+        }, weighted())
+        actions.addView(Button(this).apply {
             text = "更新订阅"
             setOnClickListener {
                 setResult(RESULT_OK, Intent()
@@ -94,15 +103,16 @@ class AirportWebActivity : Activity() {
                     .putExtra(EXTRA_PROFILE_KEY, profileKey))
                 finish()
             }
-        })
-        bar.addView(Button(this).apply {
+        }, weighted())
+        actions.addView(Button(this).apply {
             text = "清除登录"
             setOnClickListener { confirmClearLogin() }
-        })
-        bar.addView(Button(this).apply {
+        }, weighted())
+        actions.addView(Button(this).apply {
             text = "关闭"
             setOnClickListener { finish() }
-        })
+        }, weighted())
+        bar.addView(actions)
         root.addView(bar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -146,6 +156,12 @@ class AirportWebActivity : Activity() {
                     progressBar.progress = newProgress
                     progressBar.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
                 }
+                override fun onConsoleMessage(message: ConsoleMessage?): Boolean {
+                    if (message?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                        lastScriptError = message.message().take(120)
+                    }
+                    return false
+                }
                 override fun onCreateWindow(view: WebView?, isDialog: Boolean,
                     isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
                     val transport = resultMsg?.obj as? WebView.WebViewTransport
@@ -168,36 +184,46 @@ class AirportWebActivity : Activity() {
                 }
                 override fun onPageStarted(view: WebView?, url: String?,
                     favicon: android.graphics.Bitmap?) {
+                    handler.removeCallbacksAndMessages(null)
+                    lastScriptError = ""
+                    loadFailed = false
                     progressBar.visibility = View.VISIBLE
                     showStatus("正在打开官网…")
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
                     progressBar.visibility = View.GONE
                     cookieManager.flush()
-                    view?.evaluateJavascript(
-                        "(document.body?document.body.innerText.trim().length:0)") { len ->
-                        val n = len?.trim('"')?.toIntOrNull() ?: 0
-                        if (n == 0 && !retriedBlank) {
-                            retriedBlank = true
-                            showStatus("页面没加载出来，正在重试…")
-                            handler.postDelayed({ webView.reload() }, 600)
-                        } else if (n == 0) {
-                            showStatus("官网没加载出来：点「刷新」重试，或检查代理/网络后重开。")
-                        } else {
-                            status.visibility = View.GONE
-                        }
-                    }
+                    if (loadFailed) return
+                    showStatus("页面内容加载中…")
+                    handler.removeCallbacksAndMessages(null)
+                    handler.postDelayed({ checkBlank(false) }, 2500)
                 }
                 override fun onReceivedError(view: WebView?,
                     request: WebResourceRequest?, error: WebResourceError?) {
                     if (request?.isForMainFrame == true) {
+                        loadFailed = true
                         progressBar.visibility = View.GONE
                         showStatus("打开失败（${error?.description ?: "网络错误"}）：点「刷新」重试，代理开着时先确认节点能用。")
                     }
                 }
+                override fun onReceivedSslError(view: WebView?,
+                    handler: SslErrorHandler?, error: SslError?) {
+                    handler?.cancel()
+                    loadFailed = true
+                    progressBar.visibility = View.GONE
+                    showStatus("证书错误，已停止加载：请检查网址和手机时间，再点「刷新」。")
+                }
+                override fun onRenderProcessGone(view: WebView?,
+                    detail: RenderProcessGoneDetail?): Boolean {
+                    Toast.makeText(this@AirportWebActivity,
+                        "网页内核异常退出，请重新打开官网", Toast.LENGTH_LONG).show()
+                    finish()
+                    return true
+                }
                 override fun onReceivedHttpError(view: WebView?,
                     request: WebResourceRequest?, response: WebResourceResponse?) {
                     if (request?.isForMainFrame == true && (response?.statusCode ?: 0) >= 400) {
+                        loadFailed = true
                         showStatus("官网返回 ${response?.statusCode}：点「刷新」重试。")
                     }
                 }
@@ -211,7 +237,56 @@ class AirportWebActivity : Activity() {
         setContentView(root)
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
-        webView.loadUrl(targetUrl)
+        openIsolated()
+    }
+
+    /** 首次打开提示登录；不支持隔离时，换配置先清掉上一个配置的登录。 */
+    private fun openIsolated() {
+        val prefs = getSharedPreferences("airport_web", MODE_PRIVATE)
+        if (!prefs.getBoolean("seen_$profileKey", false)) {
+            prefs.edit().putBoolean("seen_$profileKey", true).apply()
+            Toast.makeText(this, "这个配置首次打开需要登录一次，之后单独记住", Toast.LENGTH_LONG).show()
+        }
+        if (webProfile != null) {
+            webView.loadUrl(targetUrl)
+            return
+        }
+        val owner = prefs.getString("shared_owner", null)
+        prefs.edit().putString("shared_owner", profileKey).apply()
+        if (owner == profileKey) {
+            webView.loadUrl(targetUrl)
+            return
+        }
+        Toast.makeText(this, "系统 WebView 不支持分配置保存登录：切换配置后需重新登录", Toast.LENGTH_LONG).show()
+        webStorage.deleteAllData()
+        cookieManager.removeAllCookies {
+            if (!isDestroyed) webView.loadUrl(targetUrl)
+        }
+    }
+
+    private fun checkBlank(last: Boolean) {
+        if (isDestroyed || loadFailed) return
+        webView.evaluateJavascript(
+            "(function(){var b=document.body;if(!b)return 0;" +
+                "return b.innerText.trim().length+document.querySelectorAll('input,button,img').length})()"
+        ) { len ->
+            val n = len?.trim('"')?.toIntOrNull() ?: 0
+            when {
+                isDestroyed -> Unit
+                n > 0 -> status.visibility = View.GONE
+                !last -> handler.postDelayed({ checkBlank(true) }, 5000)
+                !retriedBlank -> {
+                    retriedBlank = true
+                    showStatus("页面是空白的，正在重试…")
+                    webView.reload()
+                }
+                else -> showStatus(
+                    "官网页面是空白的：点「刷新」重试，或换个节点。" +
+                        if (lastScriptError.isEmpty()) "" else "\n网页报错：$lastScriptError"
+                )
+            }
+            Unit
+        }
     }
 
     private fun showStatus(msg: String) { status.text = msg; status.visibility = View.VISIBLE }
