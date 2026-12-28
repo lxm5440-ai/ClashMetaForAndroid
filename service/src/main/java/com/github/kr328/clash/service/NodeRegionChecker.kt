@@ -16,24 +16,21 @@ import java.util.Locale
  * 节点真实地区识别（v2.11.53 真验证）：全后台经本地混合代理（127.0.0.1:7890）
  * 发浏览器同款请求到谷歌搜索页，解析谷歌重定向/页面底部显示的国家地区，
  * 那就是浏览器里看到的位置，以它为准，不用第三方 IP 库裁决；
- * 再查 Gemini 页面是否地区不支持。验证全程不打开浏览器、不弹界面。
- * 验证通过的节点在自动组里优先按延迟选；不通过只降优先级（30 分钟），
- * 全都不通过仍按延迟保底上网，绝不拉黑排除（拉黑已取消）。
+ * 只以页脚结果判断标称地区是否正确。验证全程不打开浏览器、不弹界面。
+ * 不做其他地区诊断。
  */
 object NodeRegionChecker {
     enum class Verdict { REAL, FAKE, SUSPECT, UNKNOWN }
     data class Result(val verdict: Verdict, val actual: String, val at: Long,
-                      val google: String? = null, val gemini: Boolean? = null,
-                      val reason: String? = null) {
+                      val google: String? = null, val reason: String? = null) {
         fun badge(): String {
             val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at))
             val where = google?.let { countryName(it) }
                 ?: ("测不到" + (reason?.let { "($it)" } ?: ""))
-            val gem = when (gemini) { true -> "Gemini可达"; false -> "Gemini不支持地区"; null -> "Gemini未测到" }
-            return "谷歌显示:$where·$gem $time"
+            return "谷歌显示:$where $time"
         }
         /** 分层只依据真实出口地区：2=标称与实际一致且属于四个目标地区，1=未知，0=错标或出口不在目标范围。
-         * Gemini 可达性是独立信息，绝不参与节点地区真伪和优先级判定。 */
+         * 只依据 Google 页脚地区判定。 */
         fun tier(): Int = when (verdict) {
             Verdict.REAL -> 2
             Verdict.FAKE -> 0
@@ -65,10 +62,9 @@ object NodeRegionChecker {
             ks.any { k -> if (k.length == 2 && k.all { it.isLetter() }) Regex("(^|[^a-z])" + k + "([^a-z]|$)").containsMatchIn(n) else n.contains(k) }
         }?.first
     }
-    fun judge(claim: String?, googleCountry: String?, geminiOk: Boolean?, reason: String? = null): Result {
+    fun judge(claim: String?, googleCountry: String?, reason: String? = null): Result {
         // 目标地区只有台湾、新加坡、日本、美国。以 Google 页脚识别的实际出口为准：
         // 标称与实际一致且实际属于目标地区才是真节点；错标或出口在范围外则判假。
-        // Gemini 是独立服务能力检查：账号、地区限制或无法确认都不能改变真实出口地区判定。
         // 页脚无法识别时保持 UNKNOWN，不用 Gemini 或其他线索猜国家。
         val v = when {
             claim == null || claim !in allRegions -> Verdict.UNKNOWN
@@ -77,7 +73,7 @@ object NodeRegionChecker {
             googleCountry != claim -> Verdict.FAKE
             else -> Verdict.REAL
         }
-        return Result(v, googleCountry ?: "?", System.currentTimeMillis(), googleCountry, geminiOk, reason)
+        return Result(v, googleCountry ?: "?", System.currentTimeMillis(), googleCountry, reason)
     }
     private fun proxyPort(): Int = runCatching {
         com.github.kr328.clash.core.Clash.queryOverride(
@@ -294,35 +290,6 @@ object NodeRegionChecker {
         return last ?: GoogleProbe(null, "连不上", "谷歌请求无响应")
     }
 
-    /** Gemini 是否真可用：地区不支持页也返回200，只看状态码必然全报可达（v55毛病）。
-     *  先认不支持文案（中英日繁），再认真进入可用页的标记，都没有=未测到不假报。 */
-    fun parseGemini(code: Int, finalUrl: String, body: String): Boolean? {
-        val text = visibleHtmlText(body)
-        val unsupported = listOf(
-            "not available in your country", "isn't available in your country",
-            "not supported in your country", "isn't supported in your country",
-            "not available in your region", "unsupported country",
-            "不支持此国家", "不支持您的国家", "不支持你所在的国家", "地区不支持",
-            "所在国家/地区不支持", "所在国家或地区不支持", "目前不支持您所在的",
-            "不支援您所在的國家", "不支援此國家", "目前不支援您所在",
-            "お住まいの国では", "お住まいの地域ではご利用いただけません",
-            "この国ではご利用いただけません", "対応していない国")
-        if (unsupported.any { text.contains(it, true) }) return false
-        if (finalUrl.contains("accounts.google.com")) return null
-        if (code !in 200..399) return null
-        val usable = listOf(
-            "Ask Gemini", "问问 Gemini", "向 Gemini 提问", "詢問 Gemini",
-            "Geminiに質問", "新的对话", "新對話", "新しいチャット", "New chat")
-        // URL 到达 /app 只证明重定向成功，不证明页面可用；检查非脚本 HTML 中的真实输入组件。
-        var markup = unescapeUnicode(body)
-        markup = Regex("(?is)<script.*?</script>").replace(markup, " ")
-        markup = Regex("(?is)<style.*?</style>").replace(markup, " ")
-        val hasComposer = Regex(
-            """(?is)(?:id|class)=["'][^"']*(?:prompt-textarea|chat-input|input-area|conversation-container)[^"']*["']"""
-        ).containsMatchIn(markup)
-        return if (usable.any { text.contains(it, true) } || hasComposer) true else null
-    }
-
     // 全局验证锁：手动测速与后台巡检不许同时测，防切换节点串出口
     private val probeLock = Any()
     /** 当前出口地区识别（调用前已切到目标节点）：只读取 Google 搜索页脚的 IP 推断位置。 */
@@ -331,7 +298,7 @@ object NodeRegionChecker {
             val g = googleProbe()
             val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
             saveDiag(context, "$time 节点「$name」\n谷歌页脚: ${g.diag}")
-            judge(claimed(name), g.country, null, g.reason)
+            judge(claimed(name), g.country, g.reason)
         }
     private fun prefs(c: Context) = c.getSharedPreferences("node_region", Context.MODE_PRIVATE)
     // 地区范围：自动组只从所选地区选。SG/JP/US/TW 任意组合，默认全选。
@@ -362,9 +329,7 @@ object NodeRegionChecker {
         if (p.size !in 5..7) return null
         val verdict = runCatching { Verdict.valueOf(p[0]) }.getOrNull() ?: return null
         val google = p[3].takeIf { it.isNotBlank() && it != "-" }
-        val gemini = when (p[4]) { "1" -> true; "0" -> false; else -> null }
-        return Result(verdict, google ?: "?", p[2].toLongOrNull() ?: 0L,
-            google, gemini).tier()
+        return Result(verdict, google ?: "?", p[2].toLongOrNull() ?: 0L, google).tier()
     }
     fun cached(c: Context, name: String): Result? {
         val s = prefs(c).getString(name, null) ?: return null
@@ -376,15 +341,13 @@ object NodeRegionChecker {
         // 缓存只留 2 小时：节点换出口/订阅更新后旧判定尽快失效重测，不假报真
         if (System.currentTimeMillis() - at > 2 * 3600_000L) return null
         val google = if (p.size >= 5) p[3].takeIf { it.isNotBlank() && it != "-" } else null
-        val gemini = if (p.size >= 5) when (p[4]) { "1" -> true; "0" -> false; else -> null } else null
-        return Result(verdict, p[1], at, google, gemini,
+        return Result(verdict, p[1], at, google,
             if (p.size >= 7) p[6].takeIf { it.isNotBlank() && it != "-" } else null)
     }
     fun store(c: Context, name: String, r: Result) {
-        val gem = when (r.gemini) { true -> "1"; false -> "0"; null -> "-" }
         clearTesting(name)
         prefs(c).edit().putString(name,
-            "${r.verdict}|${r.actual}|${r.at}|${r.google ?: "-"}|$gem|v56|${r.reason ?: "-"}").commit()
+            "${r.verdict}|${r.actual}|${r.at}|${r.google ?: "-"}|-|v57|${r.reason ?: "-"}").commit()
         exportVerdicts(c)
     }
     // 正在真测的节点：角标显示测中，测完 store 后自动变新结果+新时间
@@ -427,7 +390,6 @@ object NodeRegionChecker {
                     .put("at", parts[2].toLongOrNull() ?: 0L)
                 if (parts.size >= 5) {
                     obj.put("google", parts[3])
-                    obj.put("gemini", when (parts[4]) { "1" -> true; "0" -> false; else -> JSONObject.NULL })
                 }
                 out.put(name, obj)
             }
