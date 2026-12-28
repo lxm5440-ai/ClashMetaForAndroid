@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
  * 自动巡检（全后台）：只测当前自动选中的那一个节点，经本地混合代理
  * 只查 Google 搜索页脚的 IP 推断地区，不打开浏览器、不弹界面。
  * 手动锁定不碰，息屏不测，同一节点定期复测，
- * 候选逐个轮到才测，不并发轰炸，省电省流量。
+ * 只跟随自动组当前选中节点检测，不主动轮询切换候选，省电省流量。
  */
 class RegionWatchModule(service: Service) : Module<Unit>(service) {
     private companion object {
@@ -91,7 +91,8 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
             return CHECK_INTERVAL_MS
         }
         lastProbeAt = System.currentTimeMillis()
-        // 即使缓存已过期，也保留上次分层用于比较；结果没变化就不重载，避免打断现有连接。
+        // 记录旧分层；只有地区判定变化才需要让内核重建自动节点池。
+        val beforeTier = NodeRegionChecker.storedTier(service, leaf)
         val result = withContext(Dispatchers.IO) { NodeRegionChecker.probe(leaf, delayMs, service) }
         if (currentAutoLeaf()?.first != leaf) return CHECK_INTERVAL_MS
         NodeRegionChecker.store(service, leaf, result)
