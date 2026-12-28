@@ -40,7 +40,7 @@ import androidx.webkit.WebViewFeature
  */
 class AirportWebActivity : Activity() {
     private lateinit var webView: WebView
-    private lateinit var progress: ProgressBar
+    private lateinit var progressBar: ProgressBar
     private lateinit var status: TextView
     private var webProfile: Profile? = null
     private var profileKey: String = "default"
@@ -105,10 +105,10 @@ class AirportWebActivity : Activity() {
         })
         root.addView(bar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100; progress = 0
         }
-        root.addView(progress, LinearLayout.LayoutParams(
+        root.addView(progressBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         status = TextView(this).apply {
             text = "正在打开官网…"; textSize = 14f
@@ -143,8 +143,8 @@ class AirportWebActivity : Activity() {
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progress.progress = newProgress
-                    progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+                    progressBar.progress = newProgress
+                    progressBar.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
                 }
                 override fun onCreateWindow(view: WebView?, isDialog: Boolean,
                     isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
@@ -168,11 +168,11 @@ class AirportWebActivity : Activity() {
                 }
                 override fun onPageStarted(view: WebView?, url: String?,
                     favicon: android.graphics.Bitmap?) {
-                    progress.visibility = View.VISIBLE
+                    progressBar.visibility = View.VISIBLE
                     showStatus("正在打开官网…")
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    progress.visibility = View.GONE
+                    progressBar.visibility = View.GONE
                     cookieManager.flush()
                     view?.evaluateJavascript(
                         "(document.body?document.body.innerText.trim().length:0)") { len ->
@@ -191,7 +191,7 @@ class AirportWebActivity : Activity() {
                 override fun onReceivedError(view: WebView?,
                     request: WebResourceRequest?, error: WebResourceError?) {
                     if (request?.isForMainFrame == true) {
-                        progress.visibility = View.GONE
+                        progressBar.visibility = View.GONE
                         showStatus("打开失败（${error?.description ?: "网络错误"}）：点「刷新」重试，代理开着时先确认节点能用。")
                     }
                 }
