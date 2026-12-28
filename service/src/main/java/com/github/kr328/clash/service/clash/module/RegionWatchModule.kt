@@ -59,9 +59,10 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
             return CHECK_INTERVAL_MS
         }
         // 缓存有效期内不重复验证；新节点也受全局间隔限制，避免连续请求
-        if (NodeRegionChecker.cached(service, leaf) != null) {
+        val cached = NodeRegionChecker.cached(service, leaf)
+        if (cached != null && System.currentTimeMillis() - cached.at < RECHECK_SAME_MS) {
             verifiedNode = leaf
-            verifiedUntil = System.currentTimeMillis() + RECHECK_SAME_MS
+            verifiedUntil = cached.at + RECHECK_SAME_MS
             return CHECK_INTERVAL_MS
         }
         if (System.currentTimeMillis() - lastProbeAt < MIN_PROBE_GAP_MS) {
