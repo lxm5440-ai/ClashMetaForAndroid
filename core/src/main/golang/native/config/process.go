@@ -185,19 +185,20 @@ func validConfig(cfg *config.RawConfig, _ string) error {
 //     规则里直达某个其他地区节点的也改到节点选择组。
 //  6. 自动优选组为空（新/日/美/台全没了）时 empty-fallback=REJECT，
 //     宁可打不开，也绝不临时串到其他地区或悄悄直连。
-const autoSelectGroupName = "自动优选·新日美台（点此恢复自动）"
-const manualSelectGroupName = "节点选择·新日美台（自动/手动）"
+const autoSelectGroupName = "自动优选·最低延迟（点此恢复自动）"
+const manualSelectGroupName = "节点选择·自动/手动"
 
 var (
 	autoSelectIncludePattern = `(?i)(新加坡|狮城|Singapore|🇸🇬|(^|[^A-Za-z])SG([^A-Za-z]|$)|日本|东京|大阪|Japan|Tokyo|Osaka|🇯🇵|(^|[^A-Za-z])JP([^A-Za-z]|$)|美国|洛杉矶|纽约|西雅图|硅谷|达拉斯|芝加哥|休斯顿|凤凰城|拉斯维加斯|波特兰|丹佛|迈阿密|亚特兰大|United States|America|🇺🇸|(^|[^A-Za-z])USA?([^A-Za-z]|$)|台湾|台灣|台北|臺北|新北|高雄|台中|臺中|台南|臺南|桃园|桃園|新竹|基隆|嘉义|嘉義|Taiwan|Taipei|Kaohsiung|Taichung|Tainan|🇹🇼|(^|[^A-Za-z])TW([^A-Za-z]|$))`
-	autoSelectExcludePattern = `(?i)(剩余|流量|到期|过期|官网|订阅|套餐|重置|Traffic|Expire|香港|韩国|英国|德国|法国|荷兰|加拿大|澳大利亚|印度|泰国|越南|马来西亚|印度尼西亚|菲律宾|俄罗斯|土耳其|巴西|阿根廷|南美|Hong ?Kong|Korea|London|Frankfurt|Canada|Australia|South America)`
+	autoSelectExcludePattern = `(?i)(剩余|流量|到期|过期|官网|订阅|套餐|重置|Traffic|Expire)`
 	autoSelectIncludeRegexp  = regexp.MustCompile(autoSelectIncludePattern)
 	autoSelectExcludeRegexp  = regexp.MustCompile(autoSelectExcludePattern)
 )
 
 func isAutoSelectNode(name string) bool {
-	return autoSelectIncludeRegexp.MatchString(name) &&
-		!autoSelectExcludeRegexp.MatchString(name)
+	// v2.11.60: no country selection; every real node joins,
+	// url-test picks the lowest latency directly.
+	return !autoSelectExcludeRegexp.MatchString(name)
 }
 
 func autoSelectStringList(value any) []string {
@@ -309,32 +310,22 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 		"type":            "url-test",
 		"url":             "http://www.gstatic.com/generate_204",
 		"interval":        300,
-		"tolerance":       100, // 容差加大：延迟差<100ms不切换，防抖动频繁换节点断GPT流式长连接
+		"tolerance":       50, // 容差加大：延迟差<100ms不切换，防抖动频繁换节点断GPT流式长连接
 		"timeout":          3000,
 		"max-failed-times": 2,
 		"lazy":            false,
 		"empty-fallback":  "REJECT",
 	}
 
-	scope := loadRegionScope()
 	if len(matchedNames) > 0 {
-		scoped := make([]string, 0, len(matchedNames))
-		for _, name := range matchedNames {
-			if scope[nodeRegion(name)] {
-				scoped = append(scoped, name)
-			}
+		autoGroup["proxies"] = matchedNames
+		if len(cfg.ProxyProvider) > 0 {
+			autoGroup["include-all-providers"] = true
+			autoGroup["exclude-filter"] = autoSelectExcludePattern
 		}
-		if len(scoped) > 0 {
-			autoGroup["proxies"] = scoped
-		}
-		log.Infoln("auto-select by delay only: %d nodes in auto group (scope %v)", len(scoped), scope)
-		// 已有写死的新/日/美/台节点：provider 里可能混着其他地区，
-		// 直接删掉 provider，保证任何模式下都连不到其他地区。
-		cfg.ProxyProvider = map[string]map[string]any{}
+		log.Infoln("auto-select lowest latency: %d nodes in auto group", len(matchedNames))
 	} else {
-		// 只有 provider 型订阅：按名字过滤，只收新/日/美/台。
 		autoGroup["include-all-providers"] = true
-		autoGroup["filter"] = scopeFilterPattern(scope)
 		autoGroup["exclude-filter"] = autoSelectExcludePattern
 
 		for _, provider := range cfg.ProxyProvider {
@@ -364,10 +355,13 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 		members = append(members, autoSelectGroupName)
 		members = append(members, matchedNames...)
 		selectGroup["proxies"] = members
+		if len(cfg.ProxyProvider) > 0 {
+			selectGroup["include-all-providers"] = true
+			selectGroup["exclude-filter"] = autoSelectExcludePattern
+		}
 	} else {
 		selectGroup["proxies"] = []string{autoSelectGroupName}
 		selectGroup["include-all-providers"] = true
-		selectGroup["filter"] = autoSelectIncludePattern
 		selectGroup["exclude-filter"] = autoSelectExcludePattern
 	}
 
@@ -382,7 +376,8 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 	for _, group := range cfg.ProxyGroup {
 		name, _ := group["name"].(string)
 		if name == autoSelectGroupName || name == manualSelectGroupName ||
-			name == "自动优选·新日美（点此恢复自动）" || name == "节点选择·新日美（自动/手动）" {
+			name == "自动优选·新日美（点此恢复自动）" || name == "节点选择·新日美（自动/手动）" ||
+			name == "自动优选·新日美台（点此恢复自动）" || name == "节点选择·新日美台（自动/手动）" {
 			continue
 		}
 
@@ -523,7 +518,8 @@ func patchCustomRules(cfg *config.RawConfig, _ string) error {
 		case "DIRECT", "REJECT", "REJECT-DROP":
 			parts[ti] = strings.ToUpper(parts[ti])
 		case "PROXY", "GLOBAL", "自动", "自动优选", "节点选择",
-			"节点选择·新日美（自动/手动）", "自动优选·新日美（点此恢复自动）":
+			"节点选择·新日美（自动/手动）", "自动优选·新日美（点此恢复自动）",
+			"节点选择·新日美台（自动/手动）", "自动优选·新日美台（点此恢复自动）":
 			parts[ti] = manualSelectGroupName
 		default:
 			if parts[ti] != manualSelectGroupName {

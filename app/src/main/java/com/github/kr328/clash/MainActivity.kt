@@ -58,8 +58,8 @@ class MainActivity : BaseActivity<MainDesign>() {
     private var lastLeafNode = ""
 
     private companion object {
-        const val SELECTOR_GROUP = "节点选择·新日美台（自动/手动）"
-        const val AUTO_NODE = "自动优选·新日美台（点此恢复自动）"
+        const val SELECTOR_GROUP = "节点选择·自动/手动"
+        const val AUTO_NODE = "自动优选·最低延迟（点此恢复自动）"
     }
 
     private fun backgroundFile(): File = File(filesDir, "main_background")
