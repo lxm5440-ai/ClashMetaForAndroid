@@ -154,8 +154,7 @@ func validConfig(cfg *config.RawConfig, _ string) error {
 // 做法在加载配置时强制改写（订阅怎么更新都生效，override 也绕不过）：
 //  1. 新建 url-test 组「自动优选·新日美台」，每 120 秒测一轮延迟，
 //     选延迟最低的；当前节点失效或比最快慢 30ms 以上就自动切走。
-//     自动组真验证分层：谷歌显示位置+Gemini 验证通过的优先按延迟选，
-//     未测其次，不通过只降优先级，全不通过保底（见 verdictTier）。
+//     自动组只纳入页脚确认地区正确的节点；未测节点作为候补，确认错误的节点跳过。
 //  2. 订阅里写死的节点只保留新/日/美/台，其余节点直接删掉，
 //     全局模式里也选不到其他地区；有新/日/美/台写死节点时连
 //     proxy-providers 一起删，防止 provider 里混入其他地区。
@@ -203,8 +202,7 @@ func autoSelectStringList(value any) []string {
 }
 
 
-// 真假判定只作界面角标提示，自动优选只按延迟在所选地区内选，
-// 不排除、不切走、不降权任何节点（拉黑已取消，旧名单不再读取）。
+// 自动优选只使用页脚确认地区正确的节点；未测节点候补，确认不符的节点不进入自动组。
 
 var regionPatterns = map[string]*regexp.Regexp{
 	"SG": regexp.MustCompile(`(?i)(新加坡|狮城|Singapore|🇸🇬|(^|[^A-Za-z])SG([^A-Za-z]|$))`),
@@ -271,16 +269,14 @@ func scopeFilterPattern(scope map[string]bool) string {
 	return "(" + strings.Join(parts, "|") + ")"
 }
 
-// 真验证分层（v2.11.53）：判定文件由后台巡检写，查的是浏览器谷歌显示位置+Gemini可达。
-// tier2 验证通过（谷歌显示=宣称地区且 Gemini 可达，2 小时内）优先按延迟选；
-// tier1 未测/测不到/过期其次；tier0 验证不通过（30 分钟内）只降优先级；
-// 全是 tier0 时仍全部保底按延迟选，绝不排除到无网/变慢（拉黑已取消）。
+// 地区分层只看 Google 搜索页脚的 IP 推断位置：
+// tier2 页脚地区与节点标称一致（2小时内）；tier1 未测/测不到/过期；
+// tier0 页脚明确显示地区不符（30分钟内），不进入自动优选组。
 type nodeVerdict struct {
 	Verdict string `json:"verdict"`
 	Actual  string `json:"actual"`
 	At      int64  `json:"at"`
 	Google  string `json:"google"`
-	Gemini  *bool  `json:"gemini"`
 }
 
 func loadVerdicts() map[string]nodeVerdict {
@@ -299,11 +295,11 @@ func verdictTier(name string, verdicts map[string]nodeVerdict) int {
 		return 1
 	}
 	age := time.Since(time.UnixMilli(v.At))
-	if v.Verdict == "REAL" && v.Gemini != nil && *v.Gemini &&
+	if v.Verdict == "REAL" && v.Google != "" &&
 		v.Google == nodeRegion(name) && age < 2*time.Hour {
 		return 2
 	}
-	if age < 30*time.Minute && (v.Verdict == "FAKE" || (v.Gemini != nil && !*v.Gemini)) {
+	if age < 30*time.Minute && v.Verdict == "FAKE" {
 		return 0
 	}
 	return 1
@@ -354,7 +350,7 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 			t := verdictTier(name, verdicts)
 			tiers[t] = append(tiers[t], name)
 		}
-		autoNames := scoped // 全不通过保底：仍全部按延迟选
+		var autoNames []string
 		tierUsed := -1
 		if len(tiers[2]) >= 3 {
 			// 验证通过够多才只在通过里选最快
@@ -370,7 +366,7 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 		if len(autoNames) > 0 {
 			autoGroup["proxies"] = autoNames
 		}
-		log.Infoln("auto-select verified-first tier=%d: %d nodes in auto group (scope %v, verified=%d untested=%d demoted=%d)",
+		log.Infoln("auto-select footer-verified tier=%d: %d nodes in auto group (scope %v, verified=%d untested=%d rejected=%d)",
 			tierUsed, len(autoNames), scope, len(tiers[2]), len(tiers[1]), len(tiers[0]))
 		// 已有写死的新/日/美/台节点：provider 里可能混着其他地区，
 		// 直接删掉 provider，保证任何模式下都连不到其他地区。
