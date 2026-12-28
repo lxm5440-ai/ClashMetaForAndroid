@@ -85,6 +85,11 @@ func patchDns(cfg *config.RawConfig, _ string) error {
 		cfg.ClashForAndroid.AppendSystemDNS = true
 	}
 
+	// Ensure nameserver is never empty when subscription enables DNS without servers.
+	if len(cfg.DNS.NameServer) == 0 {
+		cfg.DNS.NameServer = defaultNameServers
+	}
+
 	// FakeIP 增强必须开: 订阅 DNS 开着但模式不对也强制 FakeIP
 	if cfg.DNS.EnhancedMode != C.DNSFakeIP {
 		cfg.DNS.EnhancedMode = C.DNSFakeIP
@@ -92,8 +97,20 @@ func patchDns(cfg *config.RawConfig, _ string) error {
 			cfg.DNS.FakeIPRange = defaultFakeIPRange
 		}
 	}
+	if len(cfg.DNS.FakeIPFilter) == 0 {
+		cfg.DNS.FakeIPFilter = defaultFakeIPFilter
+	}
 	if cfg.ClashForAndroid.AppendSystemDNS {
-		cfg.DNS.NameServer = append(cfg.DNS.NameServer, "system://")
+		hasSystem := false
+		for _, ns := range cfg.DNS.NameServer {
+			if strings.EqualFold(strings.TrimSpace(ns), "system://") {
+				hasSystem = true
+				break
+			}
+		}
+		if !hasSystem {
+			cfg.DNS.NameServer = append(cfg.DNS.NameServer, "system://")
+		}
 	}
 
 	return nil
@@ -293,8 +310,8 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 		"url":             "http://www.gstatic.com/generate_204",
 		"interval":        300,
 		"tolerance":       100, // 容差加大：延迟差<100ms不切换，防抖动频繁换节点断GPT流式长连接
-		"timeout":         3000,
-		"max-failed-times": 1,
+		"timeout":          3000,
+		"max-failed-times": 2,
 		"lazy":            false,
 		"empty-fallback":  "REJECT",
 	}
@@ -549,6 +566,13 @@ func patchCustomRules(cfg *config.RawConfig, _ string) error {
 	return nil
 }
 
+var (
+	customRuleDomainRegexp  = regexp.MustCompile(`^[a-zA-Z0-9_*-]+(\.[a-zA-Z0-9_-]+)+$`)
+	customRuleGeoIPRegexp   = regexp.MustCompile(`^([a-zA-Z]{2}|LAN|lan)$`)
+	customRuleGeoSiteRegexp = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+	customRulePortRegexp    = regexp.MustCompile(`^([0-9]{1,5})(-([0-9]{1,5}))?$`)
+)
+
 // validCustomRulePayload 载荷严格校验：一条写错只丢这一条，
 // 不让 mihomo 整份配置 ParseRawConfig 失败导致 Clash 起不来/协议连不上。
 func validCustomRulePayload(typ, v string) bool {
@@ -557,7 +581,7 @@ func validCustomRulePayload(typ, v string) bool {
 	}
 	switch typ {
 	case "DOMAIN", "DOMAIN-SUFFIX":
-		return regexp.MustCompile(`^[a-zA-Z0-9_*-]+(\.[a-zA-Z0-9_-]+)+$`).MatchString(v)
+		return customRuleDomainRegexp.MatchString(v)
 	case "DOMAIN-KEYWORD", "PROCESS-NAME", "PROCESS-PATH":
 		return len(v) <= 128
 	case "DOMAIN-REGEX":
@@ -570,11 +594,11 @@ func validCustomRulePayload(typ, v string) bool {
 		ip, _, err := net.ParseCIDR(v)
 		return err == nil && ip.To4() == nil
 	case "GEOIP":
-		return regexp.MustCompile(`^([a-zA-Z]{2}|LAN|lan)$`).MatchString(v)
+		return customRuleGeoIPRegexp.MatchString(v)
 	case "GEOSITE":
-		return regexp.MustCompile(`^[a-zA-Z0-9_-]+$`).MatchString(v)
+		return customRuleGeoSiteRegexp.MatchString(v)
 	case "DST-PORT", "SRC-PORT":
-		return regexp.MustCompile(`^([0-9]{1,5})(-([0-9]{1,5}))?$`).MatchString(v)
+		return customRulePortRegexp.MatchString(v)
 	case "NETWORK":
 		return strings.EqualFold(v, "tcp") || strings.EqualFold(v, "udp")
 	}

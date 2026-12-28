@@ -36,6 +36,15 @@ var (
 
 		// Windows Default LAN WorkGroup
 		"WORKGROUP",
+
+		// LAN / Android connectivity / NTP
+		"+.lan",
+		"localhost.ptlogin2.qq.com",
+		"connectivitycheck.gstatic.com",
+		"connectivitycheck.android.com",
+		"clients3.google.com",
+		"time.*.com",
+		"ntp.*.com",
 	}
 	defaultFakeIPRange = "28.0.0.0/8"
 )

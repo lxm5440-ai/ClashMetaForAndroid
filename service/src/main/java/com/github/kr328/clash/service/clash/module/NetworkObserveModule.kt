@@ -41,7 +41,14 @@ class NetworkObserveModule(service: Service) : Module<Network>(service) {
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             Log.i("NetworkObserve onAvailable network=$network")
-            networkInfos[network] = NetworkInfo()
+            val dnsList = runCatching {
+                connectivity.getLinkProperties(network)?.dnsServers
+            }.getOrNull() ?: emptyList()
+            networkInfos[network] = NetworkInfo(dnsList = dnsList)
+            if (dnsList.isNotEmpty()) {
+                notifyDnsChange()
+                networks.trySend(network)
+            }
         }
 
         override fun onLosing(network: Network, maxMsToLive: Int) {
@@ -117,13 +124,19 @@ class NetworkObserveModule(service: Service) : Module<Network>(service) {
     }
 
     private fun notifyDnsChange() {
-        val dnsList = (networkInfos.asSequence().minByOrNull { networkToInt(it) }?.value?.dnsList
+        val dnsList = (networkInfos.asSequence()
+            .filter { it.value.dnsList.isNotEmpty() }
+            .minByOrNull { networkToInt(it) }?.value?.dnsList
             ?: emptyList()).map { x -> x.asSocketAddressText(53) }
         val prevDnsList = curDnsList
         if (dnsList.isNotEmpty() && prevDnsList != dnsList) {
             Log.i("notifyDnsChange $prevDnsList -> $dnsList")
             curDnsList = dnsList
             Clash.notifyDnsChanged(dnsList)
+        } else if (dnsList.isEmpty() && prevDnsList.isNotEmpty()) {
+            Log.i("notifyDnsChange $prevDnsList -> []")
+            curDnsList = emptyList()
+            Clash.notifyDnsChanged(emptyList())
         }
     }
 

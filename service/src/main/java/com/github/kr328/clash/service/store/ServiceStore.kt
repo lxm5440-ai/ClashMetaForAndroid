@@ -47,7 +47,7 @@ class ServiceStore(context: Context) {
     val allowIpv6: Boolean = false
 
     // Fixed safe default (settings slim-down v2.11.48), no UI entry.
-    val tunStackMode: String = "mips"
+    val tunStackMode: String = "mixed"
 
     var dynamicNotification by store.boolean(
         key = "dynamic_notification",

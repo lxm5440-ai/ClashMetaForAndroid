@@ -115,6 +115,11 @@ func QueryProxyGroup(name string, sortMode SortMode, uiSubtitlePattern *regexp2.
 		wrapper := &sortableProxyList{
 			list: proxies,
 			less: func(a, b *Proxy) bool {
+				aOk := a.Delay > 0 && a.Delay < 0xffff
+				bOk := b.Delay > 0 && b.Delay < 0xffff
+				if aOk != bOk {
+					return aOk
+				}
 				return a.Delay < b.Delay
 			},
 		}
@@ -183,13 +188,6 @@ func convertProxies(proxies []C.Proxy, uiSubtitlePattern *regexp2.Regexp) []*Pro
 				}
 			}
 		}
-		testURL := "https://www.gstatic.com/generate_204"
-		for k := range p.ExtraDelayHistories() {
-			if len(k) > 0 {
-				testURL = k
-				break
-			}
-		}
 		_, isGroup := p.Adapter().(outboundgroup.ProxyGroup)
 
 		result = append(result, &Proxy{
@@ -197,7 +195,7 @@ func convertProxies(proxies []C.Proxy, uiSubtitlePattern *regexp2.Regexp) []*Pro
 			Title:    strings.TrimSpace(title),
 			Subtitle: strings.TrimSpace(subtitle),
 			Type:     p.Type().String(),
-			Delay:    int(p.LastDelayForTestUrl(testURL)),
+			Delay:    lastDelay(p),
 			IsGroup:  isGroup,
 		})
 	}
@@ -224,13 +222,6 @@ func collectProviders(providers []provider.ProxyProvider, uiSubtitlePattern *reg
 				}
 			}
 
-			testURL := "https://www.gstatic.com/generate_204"
-			for k := range px.ExtraDelayHistories() {
-				if len(k) > 0 {
-					testURL = k
-					break
-				}
-			}
 			_, isGroup := px.Adapter().(outboundgroup.ProxyGroup)
 
 			result = append(result, &Proxy{
@@ -238,11 +229,35 @@ func collectProviders(providers []provider.ProxyProvider, uiSubtitlePattern *reg
 				Title:    strings.TrimSpace(title),
 				Subtitle: strings.TrimSpace(subtitle),
 				Type:     px.Type().String(),
-				Delay:    int(px.LastDelayForTestUrl(testURL)),
+				Delay:    lastDelay(px),
 				IsGroup:  isGroup,
 			})
 		}
 	}
 
 	return result
+}
+
+func lastDelay(p C.Proxy) int {
+	histories := p.ExtraDelayHistories()
+	for _, candidate := range []string{
+		"http://www.gstatic.com/generate_204",
+		"https://www.gstatic.com/generate_204",
+	} {
+		if _, ok := histories[candidate]; ok {
+			if d := int(p.LastDelayForTestUrl(candidate)); d > 0 {
+				return d
+			}
+		}
+	}
+	var bestKey string
+	for k := range histories {
+		if len(k) > 0 && (bestKey == "" || k < bestKey) {
+			bestKey = k
+		}
+	}
+	if bestKey != "" {
+		return int(p.LastDelayForTestUrl(bestKey))
+	}
+	return int(p.LastDelayForTestUrl("http://www.gstatic.com/generate_204"))
 }
