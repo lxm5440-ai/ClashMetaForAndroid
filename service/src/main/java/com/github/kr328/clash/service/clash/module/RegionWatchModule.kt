@@ -53,7 +53,13 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
     }.getOrDefault(true)
 
     private fun applyPendingReload() {
-        if (!pendingReload || hasActiveConnections()) return
+        if (!pendingReload) return
+        // 用户切到手动后绝不重载，避免 StoreSelected=false 把手动选择抢回自动。
+        if (currentAutoLeaf() == null) {
+            pendingReload = false
+            return
+        }
+        if (hasActiveConnections()) return
         val now = System.currentTimeMillis()
         if (now - lastReloadAt < MIN_RELOAD_GAP_MS) return
         lastReloadAt = now
