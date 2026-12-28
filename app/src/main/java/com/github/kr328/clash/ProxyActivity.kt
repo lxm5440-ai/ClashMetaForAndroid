@@ -1,5 +1,4 @@
 package com.github.kr328.clash
-import com.github.kr328.clash.service.NodeRegionChecker
 
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.core.Clash
@@ -76,12 +75,7 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
 
                                 design.updateGroup(
                                     it.index,
-                                    group.proxies.map { p ->
-                                        val b = NodeRegionChecker.badgeFor(this@ProxyActivity, p.name)
-                                        // 角标放在副标题最前面：ProxyView 会按可用宽度截断尾部文字，
-                                        // 放在原副标题后面会被截掉，用户就看不到真实出口/错标提示。
-                                        if (b.isEmpty()) p else p.copy(subtitle = listOf(b, p.subtitle).filter { s -> s.isNotBlank() }.joinToString(" · "))
-                                    },
+                                    group.proxies,
                                     group.type == "Selector",
                                     state,
                                     unorderedStates
@@ -100,10 +94,6 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                         is ProxyDesign.Request.UrlTest -> {
                             launch {
                                 withClash { healthCheck(names[it.index]) }
-                                // 真实地区识别：逐个切候选节点探出口。结果只调整自动优先级：
-                                // 验证通过优先、未确认保持中性、明确不符降优先级；不拉黑、不排除节点。
-                                // 手动选择在巡检期间受到保护，结束时仅在仍是巡检节点时恢复原选择。
-                                runCatching { regionSweep(this@ProxyActivity) }
                                 design.requests.send(ProxyDesign.Request.ReloadAll)
                             }
                         }

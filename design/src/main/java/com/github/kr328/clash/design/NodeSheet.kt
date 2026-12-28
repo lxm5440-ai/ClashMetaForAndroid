@@ -24,7 +24,6 @@ class NodeSheet(
     private val loadGroup: suspend (String) -> ProxyGroup,
     private val selectNode: suspend (String, String) -> Unit,
     private val testGroup: suspend (String, (String) -> Unit) -> Unit,
-    private val badgeFor: (String) -> String = { "" },
     private val scopeOf: () -> Set<String> = { setOf("SG", "JP", "US", "TW") },
     private val claimedOf: (String) -> String? = { null },
     private val onScope: suspend (Set<String>) -> Unit = {},
@@ -131,7 +130,7 @@ class NodeSheet(
     }
 
     // 新加坡/日本/美国/台湾四个板块各自一个开关按钮，任意组合（只台/新日/日美台…），至少留一个。
-    // 自动组只从开着的地区里选识别为真的节点，列表也只显示开着的地区。
+    // 自动组只从开着的地区里按延迟选，列表也只显示开着的地区。
     private fun buildScope() {
         scopeBar.removeAllViews()
         val regions = listOf("SG" to "新加坡", "JP" to "日本", "US" to "美国", "TW" to "台湾")
@@ -191,7 +190,7 @@ class NodeSheet(
                 val c = claimedOf(p.name)
                 p.isGroup || c == null || c !in setOf("SG", "JP", "US", "TW") || c in scope
             }
-            adapter.submit(shown, group.now, group.type == "Selector", badgeFor)
+            adapter.submit(shown, group.now, group.type == "Selector")
             // 选了台湾但订阅里没有台湾节点：明说，不让用户以为台湾组坏了/卡死
             val hasTw = group.proxies.any { !it.isGroup && claimedOf(it.name) == "TW" }
             if ("TW" in scope && !hasTw && group.proxies.any { !it.isGroup }) {
@@ -230,23 +229,20 @@ class NodeSheet(
         private var items: List<Proxy> = emptyList()
         private var now: String = ""
         private var selectable: Boolean = false
-        private var badgeFor: (String) -> String = { "" }
 
         var onClick: (Proxy) -> Unit = {}
 
         class Holder(view: View) : RecyclerView.ViewHolder(view) {
             val row: View = view
             val name: TextView = view.findViewById(R.id.nodeName)
-            val badge: TextView = view.findViewById(R.id.nodeBadge)
             val delay: TextView = view.findViewById(R.id.nodeDelay)
             val check: TextView = view.findViewById(R.id.nodeCheck)
         }
 
-        fun submit(proxies: List<Proxy>, now: String, selectable: Boolean, badgeFor: (String) -> String = { "" }) {
+        fun submit(proxies: List<Proxy>, now: String, selectable: Boolean) {
             this.items = proxies.toList()
             this.now = now
             this.selectable = selectable
-            this.badgeFor = badgeFor
             notifyDataSetChanged()
         }
 
@@ -262,19 +258,6 @@ class NodeSheet(
             val selected = proxy.name == now
 
             holder.name.text = proxy.title
-            val badge = badgeFor(proxy.name)
-            holder.badge.text = badge
-            holder.badge.visibility = if (badge.isEmpty()) View.GONE else View.VISIBLE
-            holder.badge.setTextColor(
-                ContextCompat.getColor(
-                    c,
-                    when {
-                        badge.startsWith("真") -> R.color.orion_ok_text
-                        badge.startsWith("假") -> R.color.orion_warn_text
-                        else -> R.color.orion_orange
-                    }
-                )
-            )
             holder.check.visibility = if (selected) View.VISIBLE else View.INVISIBLE
 
             if (selected) {

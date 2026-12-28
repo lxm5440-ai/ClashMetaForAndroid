@@ -42,7 +42,6 @@ class TunService : VpnService(), CoroutineScope by CoroutineScope(Dispatchers.De
         install(AppListCacheModule(self))
         install(TimeZoneModule(self))
         install(SuspendModule(self))
-        install(RegionWatchModule(self))
 
         try {
             tun.open()

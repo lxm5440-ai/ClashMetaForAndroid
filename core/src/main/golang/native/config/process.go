@@ -8,7 +8,6 @@ import (
 	"os"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/dlclark/regexp2"
 
@@ -202,7 +201,7 @@ func autoSelectStringList(value any) []string {
 }
 
 
-// 自动优选只使用页脚确认地区正确的节点；未测节点候补，确认不符的节点不进入自动组。
+// 自动优选只按延迟选（url-test），不做任何出口检测、不排除节点。
 
 var regionPatterns = map[string]*regexp.Regexp{
 	"SG": regexp.MustCompile(`(?i)(新加坡|狮城|Singapore|🇸🇬|(^|[^A-Za-z])SG([^A-Za-z]|$))`),
@@ -269,55 +268,6 @@ func scopeFilterPattern(scope map[string]bool) string {
 	return "(" + strings.Join(parts, "|") + ")"
 }
 
-// 地区分层只看 Google 搜索页脚的 IP 推断位置：
-// tier2 页脚地区与节点标称一致（2小时内）；tier1 未测/测不到/过期；
-// tier0 页脚明确显示地区不符（2小时内），不进入自动优选组。
-type nodeVerdict struct {
-	Verdict string `json:"verdict"`
-	Actual  string `json:"actual"`
-	At      int64  `json:"at"`
-	Google  string `json:"google"`
-}
-
-func loadVerdicts() map[string]nodeVerdict {
-	out := map[string]nodeVerdict{}
-	data, err := os.ReadFile(C.Path.Resolve("node_region_verdicts.json"))
-	if err != nil {
-		return out
-	}
-	_ = json.Unmarshal(data, &out)
-	return out
-}
-
-func verdictTier(name string, verdicts map[string]nodeVerdict) int {
-	v, ok := verdicts[name]
-	if !ok || v.At == 0 {
-		return 1
-	}
-	age := time.Since(time.UnixMilli(v.At))
-	if v.Verdict == "REAL" && v.Google != "" &&
-		v.Google == nodeRegion(name) && age < 2*time.Hour {
-		return 2
-	}
-	if age < 2*time.Hour && v.Verdict == "FAKE" {
-		return 0
-	}
-	return 1
-}
-
-func autoSelectExcludePatternWithVerdicts(verdicts map[string]nodeVerdict) string {
-	rejected := make([]string, 0)
-	for name := range verdicts {
-		if name != "" && verdictTier(name, verdicts) == 0 {
-			rejected = append(rejected, regexp.QuoteMeta(name))
-		}
-	}
-	if len(rejected) == 0 {
-		return autoSelectExcludePattern
-	}
-	return "(?i)(?:" + autoSelectExcludePattern + "|^(?:" + strings.Join(rejected, "|") + ")$)"
-}
-
 func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 	matchedNames := make([]string, 0)
 	keptProxies := make([]map[string]any, 0, len(cfg.Proxy))
@@ -357,30 +307,10 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 				scoped = append(scoped, name)
 			}
 		}
-		verdicts := loadVerdicts()
-		tiers := map[int][]string{}
-		for _, name := range scoped {
-			t := verdictTier(name, verdicts)
-			tiers[t] = append(tiers[t], name)
+		if len(scoped) > 0 {
+			autoGroup["proxies"] = scoped
 		}
-		var autoNames []string
-		tierUsed := -1
-		if len(tiers[2]) >= 3 {
-			// 验证通过够多才只在通过里选最快
-			autoNames, tierUsed = tiers[2], 2
-		} else if len(tiers[2]) > 0 {
-			// 网速优先：通过的太少（可能只有慢节点）时把未测的也放进来比延迟，
-			// 只排除已验证不通过的；巡检发现当前节点不通过会在空闲时重载换走。
-			autoNames = append(append([]string{}, tiers[2]...), tiers[1]...)
-			tierUsed = 2
-		} else if len(tiers[1]) > 0 {
-			autoNames, tierUsed = tiers[1], 1
-		}
-		if len(autoNames) > 0 {
-			autoGroup["proxies"] = autoNames
-		}
-		log.Infoln("auto-select footer-verified tier=%d: %d nodes in auto group (scope %v, verified=%d untested=%d rejected=%d)",
-			tierUsed, len(autoNames), scope, len(tiers[2]), len(tiers[1]), len(tiers[0]))
+		log.Infoln("auto-select by delay only: %d nodes in auto group (scope %v)", len(scoped), scope)
 		// 已有写死的新/日/美/台节点：provider 里可能混着其他地区，
 		// 直接删掉 provider，保证任何模式下都连不到其他地区。
 		cfg.ProxyProvider = map[string]map[string]any{}
@@ -388,7 +318,7 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 		// 只有 provider 型订阅：按名字过滤，只收新/日/美/台。
 		autoGroup["include-all-providers"] = true
 		autoGroup["filter"] = scopeFilterPattern(scope)
-		autoGroup["exclude-filter"] = autoSelectExcludePatternWithVerdicts(loadVerdicts())
+		autoGroup["exclude-filter"] = autoSelectExcludePattern
 
 		for _, provider := range cfg.ProxyProvider {
 			// 关掉 provider 自带测速，不去连其他地区节点。
@@ -489,11 +419,8 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 	if len(cfg.Rule) == 0 {
 		cfg.Rule = []string{"MATCH," + manualSelectGroupName}
 	}
-	// 地区识别探活域名强制走节点选择组，防止订阅规则把探活直连出去测错出口。
-	probeRules := []string{
-		"DOMAIN,ipinfo.io," + manualSelectGroupName,
-		"DOMAIN,api.ip.sb," + manualSelectGroupName,
-		// 谷歌/Gemini 全域名强制走节点组，规则模式也不能直连漏真实位置
+	// 谷歌/GPT 全域名强制走节点组，规则模式不直连。
+	forcedRules := []string{
 		"DOMAIN-SUFFIX,google.com," + manualSelectGroupName,
 		"DOMAIN-SUFFIX,gstatic.com," + manualSelectGroupName,
 		"DOMAIN-SUFFIX,googleapis.com," + manualSelectGroupName,
@@ -504,7 +431,7 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 		"DOMAIN-SUFFIX,oaistatic.com," + manualSelectGroupName,
 		"DOMAIN-SUFFIX,oaiusercontent.com," + manualSelectGroupName,
 	}
-	cfg.Rule = append(probeRules, cfg.Rule...)
+	cfg.Rule = append(forcedRules, cfg.Rule...)
 
 	log.Infoln("auto-select only SG/JP/US/TW: %d explicit nodes, %d removed",
 		len(matchedNames), len(removedNames))
@@ -519,7 +446,7 @@ var customRulesApplied int
 // 自定义规则（学 FlClash 覆写/自定义规则）：独立文件 custom_rules.txt，
 // 订阅每日更新只覆盖 config.yaml，不覆盖此文件，故更新不丢。
 // 安全边界：目标只许 DIRECT/REJECT/节点选择组，PROXY/GLOBAL/自动等别名
-// 一律改到节点选择组，防借自定义规则绕到其他地区/假节点；探活域名不许改。
+// 一律改到节点选择组，防借自定义规则绕到其他地区；谷歌/GPT域名不许改。
 func patchCustomRules(cfg *config.RawConfig, _ string) error {
 	customRulesApplied = 0
 	if customRulesDisabled {
@@ -536,8 +463,8 @@ func patchCustomRules(cfg *config.RawConfig, _ string) error {
 		"PROCESS-PATH": true, "DST-PORT": true, "SRC-PORT": true,
 		"NETWORK": true, "SRC-IP-CIDR": true,
 	}
-	probeDomains := map[string]bool{
-		"ipinfo.io": true, "api.ip.sb": true, "gemini.google.com": true,
+	forcedDomains := map[string]bool{
+		"gemini.google.com": true, "chatgpt.com": true, "openai.com": true,
 		"www.google.com": true, "www.gstatic.com": true,
 	}
 	seen := map[string]bool{}
@@ -558,7 +485,7 @@ func patchCustomRules(cfg *config.RawConfig, _ string) error {
 		if !allowedTypes[typ] {
 			continue // MATCH/RULE-SET 等不收，防全劫持/引用不存在的 provider
 		}
-		if probeDomains[strings.ToLower(parts[1])] ||
+		if forcedDomains[strings.ToLower(parts[1])] ||
 			strings.HasSuffix(strings.ToLower(parts[1]), "google.com") ||
 			strings.HasSuffix(strings.ToLower(parts[1]), "googleapis.com") ||
 			strings.HasSuffix(strings.ToLower(parts[1]), "chatgpt.com") ||
@@ -596,11 +523,11 @@ func patchCustomRules(cfg *config.RawConfig, _ string) error {
 	}
 	if len(rules) > 0 {
 		// 探活规则已在 cfg.Rule 头部，自定义规则插到探活之后、订阅规则之前；
-		// 探活条数动态数（ipinfo/ip.sb/gemini/www.google.com），防改探活后错位
+		// 强制规则条数动态数，防改规则后错位
 		head := 0
 		for head < len(cfg.Rule) &&
 			(strings.HasPrefix(cfg.Rule[head], "DOMAIN,") || strings.HasPrefix(cfg.Rule[head], "DOMAIN-SUFFIX,")) &&
-			(probeDomains[strings.ToLower(strings.Split(cfg.Rule[head], ",")[1])] ||
+			(forcedDomains[strings.ToLower(strings.Split(cfg.Rule[head], ",")[1])] ||
 				strings.HasSuffix(strings.ToLower(strings.Split(cfg.Rule[head], ",")[1]), "google.com") ||
 				strings.HasSuffix(strings.ToLower(strings.Split(cfg.Rule[head], ",")[1]), "gstatic.com") ||
 				strings.HasSuffix(strings.ToLower(strings.Split(cfg.Rule[head], ",")[1]), "googleapis.com") ||

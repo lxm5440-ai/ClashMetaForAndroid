@@ -36,7 +36,6 @@ class ClashService : BaseService() {
         install(AppListCacheModule(self))
         install(TimeZoneModule(self))
         install(SuspendModule(self))
-        install(RegionWatchModule(self))
 
         try {
             while (isActive) {

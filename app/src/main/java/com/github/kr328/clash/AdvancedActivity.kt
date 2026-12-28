@@ -14,7 +14,6 @@ import android.widget.Toast
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.LogMessage
-import com.github.kr328.clash.service.NodeRegionChecker
 import com.github.kr328.clash.service.model.AccessControlMode
 import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.common.util.intent
@@ -76,7 +75,7 @@ class AdvancedActivity : Activity(), CoroutineScope by MainScope() {
                 "例：DOMAIN-SUFFIX,example.com,DIRECT\n" +
                 "例：DOMAIN-KEYWORD,ads,REJECT\n" +
                 "例：GEOSITE,cn,DIRECT\n" +
-                "最多200条；探活域名和指向其他地区节点的规则会被自动丢弃，防绕假节点防护。"
+                "最多200条；谷歌/GPT域名和指向其他地区节点的规则会被自动丢弃。"
         ))
         rulesEdit = EditText(this).apply {
             setText(runCatching { rulesFile().readText() }.getOrDefault(""))
@@ -134,28 +133,6 @@ class AdvancedActivity : Activity(), CoroutineScope by MainScope() {
             }
         }
         refreshIpv6()
-
-        root.addView(title("出口位置 / IP 分析"))
-        root.addView(hint(
-            "验证全后台经代理查浏览器谷歌显示的位置（和浏览器里看到的一样）+ Gemini 能不能用，" +
-                "不打开浏览器。验证通过的优先按延迟选，不通过只降优先级，全不通过仍保底上网，不拉黑。" +
-                "节点列表会显示「谷歌显示:新加坡·Gemini可达」和测的时间，测不到会明说。"
-        ))
-        val diagText = TextView(this).apply {
-            text = "最近验证诊断：\n" + NodeRegionChecker.latestDiag(this@AdvancedActivity)
-            textSize = 13f; setTextColor(subColor)
-        }
-        root.addView(diagText)
-        root.addView(button("刷新验证诊断") {
-            diagText.text = "最近验证诊断：\n" + NodeRegionChecker.latestDiag(this@AdvancedActivity)
-        })
-        root.addView(button("打开浏览器核对谷歌位置") {
-            runCatching {
-                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/")))
-            }.onFailure {
-                Toast.makeText(this, "打不开浏览器：${it.message}", Toast.LENGTH_LONG).show()
-            }
-        })
 
         root.addView(title("其他术语（一般不用改）"))
         root.addView(hint(
