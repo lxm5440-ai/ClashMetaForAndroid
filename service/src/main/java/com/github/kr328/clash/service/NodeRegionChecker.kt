@@ -65,7 +65,7 @@ object NodeRegionChecker {
     fun judge(claim: String?, googleCountry: String?, reason: String? = null): Result {
         // 目标地区只有台湾、新加坡、日本、美国。以 Google 页脚识别的实际出口为准：
         // 标称与实际一致且实际属于目标地区才是真节点；错标或出口在范围外则判假。
-        // 页脚无法识别时保持 UNKNOWN，不用 Gemini 或其他线索猜国家。
+        // 页脚无法识别时保持 UNKNOWN，不用其他线索猜国家。
         val v = when {
             claim == null || claim !in allRegions -> Verdict.UNKNOWN
             googleCountry == null -> Verdict.UNKNOWN
