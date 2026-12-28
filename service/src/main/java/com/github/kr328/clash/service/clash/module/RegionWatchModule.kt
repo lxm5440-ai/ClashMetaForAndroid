@@ -2,8 +2,11 @@ package com.github.kr328.clash.service.clash.module
 
 import android.app.Service
 import android.content.Context
+import android.content.Intent
+import org.json.JSONArray
 import android.os.PowerManager
 import com.github.kr328.clash.common.log.Log
+import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.service.NodeRegionChecker
@@ -25,11 +28,14 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
         const val CHECK_INTERVAL_MS = 60_000L
         const val RECHECK_SAME_MS = 30 * 60_000L
         const val MIN_PROBE_GAP_MS = 10 * 60_000L
+        const val MIN_RELOAD_GAP_MS = 5 * 60_000L
     }
 
     private var verifiedNode: String? = null
     private var verifiedUntil = 0L
     private var lastProbeAt = 0L
+    private var lastReloadAt = 0L
+    private var pendingReload = false
 
     private fun currentAutoLeaf(): Pair<String, Int>? {
         val selector = Clash.queryGroup(SELECTOR_GROUP, ProxySort.Default)
@@ -39,6 +45,21 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
         if (leaf.isBlank() || leaf == AUTO_NODE || leaf == SELECTOR_GROUP) return null
         val delayMs = auto.proxies.firstOrNull { it.name == leaf }?.delay ?: 0
         return leaf to delayMs
+    }
+
+    /** 地区层级变化后只在连接空闲时重载，让内核重新生成自动组成员。 */
+    private fun hasActiveConnections(): Boolean = runCatching {
+        JSONArray(Clash.queryConnections()).length() > 0
+    }.getOrDefault(true)
+
+    private fun applyPendingReload() {
+        if (!pendingReload || hasActiveConnections()) return
+        val now = System.currentTimeMillis()
+        if (now - lastReloadAt < MIN_RELOAD_GAP_MS) return
+        lastReloadAt = now
+        pendingReload = false
+        service.sendBroadcast(
+            Intent(Intents.ACTION_OVERRIDE_CHANGED).setPackage(service.packageName))
     }
 
     override suspend fun run() {
@@ -54,6 +75,7 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
     private suspend fun checkOnce(): Long {
         val power = service.getSystemService(Context.POWER_SERVICE) as? PowerManager
         if (power?.isInteractive == false) return CHECK_INTERVAL_MS
+        applyPendingReload()
         val (leaf, delayMs) = currentAutoLeaf() ?: return CHECK_INTERVAL_MS
         if (leaf == verifiedNode && System.currentTimeMillis() < verifiedUntil) {
             return CHECK_INTERVAL_MS
@@ -76,6 +98,8 @@ class RegionWatchModule(service: Service) : Module<Unit>(service) {
         verifiedNode = leaf
         verifiedUntil = System.currentTimeMillis() + RECHECK_SAME_MS
         Log.i("RegionWatch: $leaf google=${result.google} tier=${result.tier()}")
+        if (beforeTier != result.tier()) pendingReload = true
+        applyPendingReload()
         return CHECK_INTERVAL_MS
     }
 }
