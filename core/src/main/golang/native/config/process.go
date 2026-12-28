@@ -152,8 +152,8 @@ func validConfig(cfg *config.RawConfig, _ string) error {
 
 // 自动优选：只许新加坡 / 日本 / 美国 / 台湾，其他地区连临时兜底都不行。
 // 做法在加载配置时强制改写（订阅怎么更新都生效，override 也绕不过）：
-//  1. 新建 url-test 组「自动优选·新日美台」，每 120 秒测一轮延迟，
-//     选延迟最低的；当前节点失效或比最快慢 30ms 以上就自动切走。
+//  1. 新建 url-test 组「自动优选·新日美台」，每 300 秒测一轮延迟，
+//     选延迟最低的；当前节点失效或比最快慢 100ms 以上才自动切走。
 //     自动组只纳入页脚确认地区正确的节点；未测节点作为候补，确认错误的节点跳过。
 //  2. 订阅里写死的节点只保留新/日/美/台，其余节点直接删掉，
 //     全局模式里也选不到其他地区；有新/日/美/台写死节点时连
@@ -271,7 +271,7 @@ func scopeFilterPattern(scope map[string]bool) string {
 
 // 地区分层只看 Google 搜索页脚的 IP 推断位置：
 // tier2 页脚地区与节点标称一致（2小时内）；tier1 未测/测不到/过期；
-// tier0 页脚明确显示地区不符（30分钟内），不进入自动优选组。
+// tier0 页脚明确显示地区不符（2小时内），不进入自动优选组。
 type nodeVerdict struct {
 	Verdict string `json:"verdict"`
 	Actual  string `json:"actual"`
@@ -299,7 +299,7 @@ func verdictTier(name string, verdicts map[string]nodeVerdict) int {
 		v.Google == nodeRegion(name) && age < 2*time.Hour {
 		return 2
 	}
-	if age < 30*time.Minute && v.Verdict == "FAKE" {
+	if age < 2*time.Hour && v.Verdict == "FAKE" {
 		return 0
 	}
 	return 1
@@ -357,7 +357,7 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 			autoNames, tierUsed = tiers[2], 2
 		} else if len(tiers[2]) > 0 {
 			// 网速优先：通过的太少（可能只有慢节点）时把未测的也放进来比延迟，
-			// 只排除已验证不通过的；巡检发现当前节点不通过会降级重载换走。
+			// 只排除已验证不通过的；巡检发现当前节点不通过会在空闲时重载换走。
 			autoNames = append(append([]string{}, tiers[2]...), tiers[1]...)
 			tierUsed = 2
 		} else if len(tiers[1]) > 0 {
