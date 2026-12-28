@@ -103,6 +103,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         return withContext(Dispatchers.Main) {
             val items = arrayOf(
                 context.getString(R.string.orion_airport_site_open),
+                context.getString(R.string.orion_airport_site_open_update),
                 context.getString(R.string.orion_airport_site_edit),
                 context.getString(R.string.orion_airport_site_rename),
                 context.getString(R.string.orion_airport_site_clear)

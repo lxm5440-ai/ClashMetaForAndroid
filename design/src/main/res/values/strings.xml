@@ -432,7 +432,8 @@
     <string name="orion_restored_auto">Auto selection restored</string>
     <string name="orion_airport_site">Airport website</string>
     <string name="orion_airport_site_none">Not set, tap to add</string>
-    <string name="orion_airport_site_open">Open website</string>
+    <string name="orion_airport_site_open">Open website (login remembered per profile)</string>
+    <string name="orion_airport_site_open_update">Open website and update subscription</string>
     <string name="orion_airport_site_edit">Edit URL</string>
     <string name="orion_airport_site_clear">Clear URL</string>
     <string name="orion_airport_site_saved">Airport website saved</string>

@@ -341,7 +341,8 @@
     <string name="orion_restored_auto">已恢复自动优选</string>
     <string name="orion_airport_site">机场官网</string>
     <string name="orion_airport_site_none">未设置，点此添加</string>
-    <string name="orion_airport_site_open">打开官网</string>
+    <string name="orion_airport_site_open">打开官网（登录按配置单独记住）</string>
+    <string name="orion_airport_site_open_update">打开官网并更新订阅</string>
     <string name="orion_airport_site_edit">编辑网址</string>
     <string name="orion_airport_site_clear">清除网址</string>
     <string name="orion_airport_site_saved">机场官网已保存</string>

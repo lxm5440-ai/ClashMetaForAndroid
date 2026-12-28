@@ -513,17 +513,39 @@ class MainActivity : BaseActivity<MainDesign>() {
             editAirportSite()
             return
         }
-        when (showAirportSiteMenu()) {
-            0 -> {
-                // In-app page keeps cookies, so the airport stays logged in.
-                startActivity(
-                    Intent(this@MainActivity, AirportWebActivity::class.java)
-                        .putExtra(AirportWebActivity.EXTRA_URL, url)
-                )
+        val choice = showAirportSiteMenu()
+        when (choice) {
+            0, 1 -> {
+                // Built-in page: login (cookies/storage) is isolated per
+                // profile, never shared between profiles. Menu item 1 also
+                // refreshes this profile's own subscription in background.
+                val keyAtOpen = activeProfileKey
+                val nameAtOpen = airportStore.siteNameFor(keyAtOpen)
+                    .ifEmpty { activeProfileName ?: "" }
+                if (choice == 1) {
+                    // One tap: open the site and update this profile now.
+                    this@MainActivity.launch { refreshActiveProfile() }
+                }
+                val intent = Intent(this@MainActivity, AirportWebActivity::class.java)
+                    .putExtra(AirportWebActivity.EXTRA_URL, url)
+                    .putExtra(AirportWebActivity.EXTRA_PROFILE_KEY, keyAtOpen)
+                    .putExtra(AirportWebActivity.EXTRA_PROFILE_NAME, nameAtOpen)
+                this@MainActivity.launch {
+                    val result = startActivityForResult(
+                        ActivityResultContracts.StartActivityForResult(), intent
+                    )
+                    val data = result.data
+                    if (result.resultCode == RESULT_OK &&
+                        data?.getBooleanExtra(AirportWebActivity.EXTRA_UPDATE_SUBSCRIPTION, false) == true &&
+                        data.getStringExtra(AirportWebActivity.EXTRA_PROFILE_KEY) == activeProfileKey
+                    ) {
+                        refreshActiveProfile()
+                    }
+                }
             }
-            1 -> editAirportSite()
-            2 -> editAirportName()
-            3 -> {
+            2 -> editAirportSite()
+            3 -> editAirportName()
+            4 -> {
                 airportStore.setSiteFor(activeProfileKey, "")
                 refreshAirportSite()
                 showToast(DesignR.string.orion_airport_site_cleared, ToastDuration.Short)
