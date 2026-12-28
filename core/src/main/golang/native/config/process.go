@@ -305,6 +305,19 @@ func verdictTier(name string, verdicts map[string]nodeVerdict) int {
 	return 1
 }
 
+func autoSelectExcludePatternWithVerdicts(verdicts map[string]nodeVerdict) string {
+	rejected := make([]string, 0)
+	for name := range verdicts {
+		if name != "" && verdictTier(name, verdicts) == 0 {
+			rejected = append(rejected, regexp.QuoteMeta(name))
+		}
+	}
+	if len(rejected) == 0 {
+		return autoSelectExcludePattern
+	}
+	return "(?i)(?:" + autoSelectExcludePattern + "|^(?:" + strings.Join(rejected, "|") + ")$)"
+}
+
 func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 	matchedNames := make([]string, 0)
 	keptProxies := make([]map[string]any, 0, len(cfg.Proxy))
@@ -375,7 +388,7 @@ func patchAutoSelectOnlyRegions(cfg *config.RawConfig, _ string) error {
 		// 只有 provider 型订阅：按名字过滤，只收新/日/美/台。
 		autoGroup["include-all-providers"] = true
 		autoGroup["filter"] = scopeFilterPattern(scope)
-		autoGroup["exclude-filter"] = autoSelectExcludePattern
+		autoGroup["exclude-filter"] = autoSelectExcludePatternWithVerdicts(loadVerdicts())
 
 		for _, provider := range cfg.ProxyProvider {
 			// 关掉 provider 自带测速，不去连其他地区节点。
