@@ -1,6 +1,7 @@
 package com.github.kr328.clash
 import com.github.kr328.clash.service.LegacyCleanup
 
+import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -40,6 +41,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -174,7 +177,7 @@ class MainActivity : BaseActivity<MainDesign>() {
                         }
                         MainDesign.Request.EditLink -> {
                             when (design.showLinkMenu(airportStore.autoDaily)) {
-                                0 -> design.manualEditLink()
+                                0 -> this@MainActivity.launch { design.manualEditLink() }
                                 1 -> {
                                     airportStore.autoDaily = !airportStore.autoDaily
 
@@ -528,7 +531,12 @@ class MainActivity : BaseActivity<MainDesign>() {
                         ActivityResultContracts.StartActivityForResult(), intent
                     )
                     val data = result.data
-                    if (result.resultCode == RESULT_OK &&
+                    val link = data?.getStringExtra(AirportWebActivity.EXTRA_IMPORT_URL)
+                    if (result.resultCode == RESULT_OK && link != null) {
+                        importFromSite(
+                            data?.getStringExtra(AirportWebActivity.EXTRA_PROFILE_KEY).orEmpty(), link
+                        )
+                    } else if (result.resultCode == RESULT_OK &&
                         data?.getBooleanExtra(AirportWebActivity.EXTRA_UPDATE_SUBSCRIPTION, false) == true &&
                         data.getStringExtra(AirportWebActivity.EXTRA_PROFILE_KEY) == activeProfileKey
                     ) {
@@ -544,6 +552,58 @@ class MainActivity : BaseActivity<MainDesign>() {
                 showToast(DesignR.string.orion_airport_site_cleared, ToastDuration.Short)
             }
             else -> Unit
+        }
+    }
+
+    /** 覆盖打开官网的那个配置（名字不变、只换链接），或另建一个。 */
+    private suspend fun MainDesign.importFromSite(key: String, link: String) {
+        val target = withProfile { queryAll() }
+            .firstOrNull { it.uuid.toString() == key && it.type == Profile.Type.Url }
+
+        val choice: Int = suspendCancellableCoroutine { c ->
+            val builder = AlertDialog.Builder(this@MainActivity)
+                .setTitle("导入订阅")
+                .setMessage(
+                    if (target != null) "用新链接覆盖「${target.name}」，还是新建一个配置？"
+                    else "新建一个配置？"
+                )
+                .setNeutralButton("新建配置") { _, _ -> c.resume(2) }
+                .setNegativeButton("取消") { _, _ -> c.resume(0) }
+                .setOnCancelListener { c.resume(0) }
+            if (target != null) {
+                builder.setPositiveButton("覆盖原配置") { _, _ -> c.resume(1) }
+            }
+            val dialog = builder.show()
+            c.invokeOnCancellation { dialog.dismiss() }
+        }
+        if (choice == 0) return
+
+        setRefreshing(true)
+        showToast("正在下载订阅…", ToastDuration.Short)
+        try {
+            if (choice == 1 && target != null) {
+                patchActiveLink(target, link)
+            } else {
+                val name = android.net.Uri.parse(link).host ?: "新配置"
+                val uuid = withProfile { create(Profile.Type.Url, name) }
+                try {
+                    withProfile {
+                        patch(uuid, name, link, 0L, null)
+                        commit(uuid)
+                    }
+                } catch (e: Exception) {
+                    withProfile { delete(uuid) }
+                    throw e
+                }
+            }
+            showToast("导入成功", ToastDuration.Short)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            showExceptionToast(e)
+        } finally {
+            setRefreshing(false)
+            fetch()
         }
     }
 

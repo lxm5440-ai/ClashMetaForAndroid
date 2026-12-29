@@ -54,6 +54,7 @@ class AirportWebActivity : Activity() {
     private var retriedBlank = false
     private var lastScriptError = ""
     private var loadFailed = false
+    private var popup: WebView? = null
     private val handler = Handler(Looper.getMainLooper())
     private val cookieManager: CookieManager
         get() = webProfile?.cookieManager ?: CookieManager.getInstance()
@@ -169,25 +170,41 @@ class AirportWebActivity : Activity() {
                 }
                 override fun onCreateWindow(view: WebView?, isDialog: Boolean,
                     isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
-                    val transport = resultMsg?.obj as? WebView.WebViewTransport
-                    if (transport != null && view != null) {
-                        transport.webView = view
-                        resultMsg.sendToTarget()
-                        return true
+                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                    popup?.destroy()
+                    val child = WebView(this@AirportWebActivity)
+                    attachProfile(child, profileKey)
+                    child.webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(v: WebView?,
+                            request: WebResourceRequest?): Boolean {
+                            val uri = request?.url ?: return true
+                            if (handleImport(uri)) return true
+                            val scheme = uri.scheme?.lowercase()
+                            if (scheme == "http" || scheme == "https") {
+                                webView.loadUrl(uri.toString())
+                            } else {
+                                openExternal(uri)
+                            }
+                            return true
+                        }
                     }
-                    return false
+                    popup = child
+                    transport.webView = child
+                    resultMsg.sendToTarget()
+                    return true
                 }
             }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?,
                     request: WebResourceRequest?): Boolean {
-                    val u = request?.url?.toString().orEmpty()
+                    val uri = request?.url ?: return false
+                    if (handleImport(uri)) return true
+                    val u = uri.toString()
                     if (listOf("http:", "https:", "about:", "data:", "blob:", "javascript:")
                             .any { u.startsWith(it) }) return false
                     if (request?.isForMainFrame != true) return false
-                    return try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))); true
-                    } catch (e: Exception) { true }
+                    openExternal(uri)
+                    return true
                 }
                 override fun onPageStarted(view: WebView?, url: String?,
                     favicon: android.graphics.Bitmap?) {
@@ -302,6 +319,32 @@ class AirportWebActivity : Activity() {
         }
     }
 
+    /** 网页里的一键导入链接：不跳出 App，交给首页处理当前配置。 */
+    private fun handleImport(uri: Uri): Boolean {
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "clash" && scheme != "clashmeta") return false
+        if (uri.host != "install-config") return false
+        val link = uri.getQueryParameter("url")?.trim().orEmpty()
+        if (!link.startsWith("http://") && !link.startsWith("https://")) {
+            Toast.makeText(this, "这个导入链接里没有订阅地址", Toast.LENGTH_LONG).show()
+            return true
+        }
+        if (isFinishing) return true
+        setResult(RESULT_OK, Intent()
+            .putExtra(EXTRA_IMPORT_URL, link)
+            .putExtra(EXTRA_PROFILE_KEY, profileKey))
+        finish()
+        return true
+    }
+
+    private fun openExternal(uri: Uri) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (e: Exception) {
+            Toast.makeText(this, "没有能打开这个链接的应用", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun showStatus(msg: String) { status.text = msg; status.visibility = View.VISIBLE }
     private fun normalize(url: String): String {
         val u = url.trim()
@@ -321,6 +364,7 @@ class AirportWebActivity : Activity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         cookieManager.flush()
+        popup?.destroy()
         if (::webView.isInitialized) {
             (webView.parent as? ViewGroup)?.removeView(webView)
             webView.destroy()
@@ -351,6 +395,7 @@ class AirportWebActivity : Activity() {
         const val EXTRA_URL = "airport_url"
         const val EXTRA_PROFILE_KEY = "airport_profile_key"
         const val EXTRA_PROFILE_NAME = "airport_profile_name"
+        const val EXTRA_IMPORT_URL = "airport_import_url"
         const val EXTRA_UPDATE_SUBSCRIPTION = "airport_update_subscription"
     }
 }
