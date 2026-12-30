@@ -148,10 +148,10 @@ class AdvancedActivity : Activity(), CoroutineScope by MainScope() {
         val store = ServiceStore(this)
         val acBtn = button("") { }
         fun refreshAc() {
-            acBtn.text = "访问控制模式：" + when (store.accessControlMode) {
+            acBtn.text = "应用单独直连：" + when (store.accessControlMode) {
                 AccessControlMode.AcceptAll -> "全部应用走代理（点按切换）"
-                AccessControlMode.AcceptSelected -> "只有选中的应用走代理（点按切换）"
-                AccessControlMode.DenySelected -> "选中的应用不走代理（点按切换）"
+                AccessControlMode.AcceptSelected -> "选中应用走代理，其他直连（点按切换）"
+                AccessControlMode.DenySelected -> "选中应用直连，其他走代理（点按切换）"
             }
         }
         acBtn.setOnClickListener {
@@ -161,7 +161,7 @@ class AdvancedActivity : Activity(), CoroutineScope by MainScope() {
             Toast.makeText(this, "重启 Clash 生效", Toast.LENGTH_SHORT).show()
         }
         refreshAc(); root.addView(acBtn)
-        root.addView(button("访问控制应用包列表（选哪些应用）") {
+        root.addView(button("选择应用（勾选要单独处理的应用）") {
             startActivity(AccessControlActivity::class.intent)
         })
         val logBtn = button("") { }

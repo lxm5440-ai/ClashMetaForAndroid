@@ -13,6 +13,7 @@ import com.github.kr328.clash.design.util.applyFrom
 import com.github.kr328.clash.design.util.bindAppBarElevation
 import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.root
+import com.github.kr328.clash.service.model.AccessControlMode
 import com.github.kr328.clash.service.store.ServiceStore
 import kotlinx.coroutines.launch
 
@@ -123,6 +124,36 @@ class AppSettingsDesign(
                     "电脑/平板填代理 $lanIp:$lanPort 就能共享上网；不用时关着"
                 } else {
                     "连上 WiFi 后显示共享地址；不用时关着"
+                }
+            }
+
+            // 应用单独直连 (v2.11.64): 原在排查页最底部叫访问控制, 埋太深找不到,
+            // 提到常用设置. 模式+选应用一起, 运行中锁定明说, 改完重启生效.
+            category(R.string.per_app_direct)
+
+            selectableList(
+                value = srvStore::accessControlMode,
+                values = AccessControlMode.values(),
+                valuesText = arrayOf(
+                    R.string.allow_all_apps,
+                    R.string.allow_selected_apps,
+                    R.string.deny_selected_apps
+                ),
+                icon = R.drawable.ic_baseline_vpn_lock,
+                title = R.string.access_control_mode
+            ) {
+                enabled = !running
+                if (running) summary = "运行中不能改，停了 Clash 再改，改完重启生效"
+            }
+
+            clickable(
+                title = R.string.access_control_packages,
+                summary = R.string.access_control_packages_summary,
+            ) {
+                enabled = !running
+                if (running) summary = "运行中不能改，停了 Clash 再选应用"
+                clicked {
+                    requests.trySend(Request.StartAccessControlList)
                 }
             }
         }

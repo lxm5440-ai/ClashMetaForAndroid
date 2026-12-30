@@ -147,7 +147,8 @@
     <string name="allow_ipv6_summary">Allows ipv6 traffic via VpnService</string>
     <string name="system_proxy">System Proxy</string>
     <string name="system_proxy_summary">Attach http proxy to VpnService</string>
-    <string name="access_control_mode">Access Control Mode</string>
+    <string name="access_control_mode">Per-app direct</string>
+    <string name="per_app_direct">Per-app direct</string>
     <string name="access_control_packages">Access Control Packages</string>
     <string name="access_control_packages_summary">Configure access permission for apps</string>
 
