@@ -23,6 +23,8 @@ object Intents {
     val ACTION_PROFILE_SCHEDULE_UPDATES = "$packageName.intent.action.SCHEDULE_UPDATES"
     val ACTION_PROFILE_LOADED = "$packageName.intent.action.PROFILE_LOADED"
     val ACTION_OVERRIDE_CHANGED = "$packageName.intent.action.OVERRIDE_CHANGED"
+    val ACTION_NOTIFICATION_NEXT_PROFILE = "$packageName.intent.action.NOTIFICATION_NEXT_PROFILE"
+    val ACTION_NOTIFICATION_REFRESH_PROFILE = "$packageName.intent.action.NOTIFICATION_REFRESH_PROFILE"
 
     const val EXTRA_STOP_REASON = "stop_reason"
     const val EXTRA_UUID = "uuid"

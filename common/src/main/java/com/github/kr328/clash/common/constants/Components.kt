@@ -7,5 +7,6 @@ object Components {
     private const val componentsPackageName = "com.github.kr328.clash"
 
     val MAIN_ACTIVITY = ComponentName(packageName, "$componentsPackageName.MainActivity")
+    val PROFILES_ACTIVITY = ComponentName(packageName, "$componentsPackageName.ProfilesActivity")
     val PROPERTIES_ACTIVITY = ComponentName(packageName, "$componentsPackageName.PropertiesActivity")
 }

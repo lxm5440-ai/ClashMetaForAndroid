@@ -32,6 +32,7 @@ class StaticNotificationModule(service: Service) : Module<Unit>(service) {
                 pendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT)
             )
         )
+        .also { NotificationViews.addActions(it, service) }
 
     override suspend fun run() {
         val loaded = receiveBroadcast(capacity = Channel.CONFLATED) {
@@ -43,9 +44,22 @@ class StaticNotificationModule(service: Service) : Module<Unit>(service) {
 
             val profileName = StatusProvider.currentProfile ?: "Not selected"
 
+            val title = "Clash · $profileName"
             val notification = builder
-                .setContentTitle(profileName)
+                .setContentTitle(title)
                 .setContentText(service.getText(R.string.running))
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(
+                    NotificationViews.collapsed(
+                        service, title,
+                        service.getString(R.string.running), ""
+                    )
+                )
+                .setCustomBigContentView(
+                    NotificationViews.expanded(
+                        service, title, "--", "--", "--"
+                    )
+                )
                 .build()
 
             service.startForegroundCompat(R.id.nf_clash_status, notification)

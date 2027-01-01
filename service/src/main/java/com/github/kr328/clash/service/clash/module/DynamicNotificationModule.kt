@@ -40,8 +40,10 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
                 pendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT)
             )
         )
+        .also { NotificationViews.addActions(it, service) }
 
     private val notificationManager = NotificationManagerCompat.from(service)
+    private var profileTitle: String = "Clash"
 
     private fun update() {
         val now = Clash.queryTrafficNow()
@@ -52,17 +54,24 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
         val uploaded = total.trafficUpload()
         val downloaded = total.trafficDownload()
 
+        val title = "Clash · $profileTitle"
         val notification = builder
-            .setContentText(
-                service.getString(
-                    R.string.clash_notification_content,
-                    "$uploading/s", "$downloading/s"
+            .setContentTitle(title)
+            .setContentText("↓ $downloading/s  ↑ $uploading/s")
+            .setSubText("↓ $downloaded  ↑ $uploaded")
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(
+                NotificationViews.collapsed(
+                    service, title,
+                    "↓ $downloading/s  ↑ $uploading/s",
+                    downloaded.toString()
                 )
             )
-            .setSubText(
-                service.getString(
-                    R.string.clash_notification_content,
-                    uploaded, downloaded
+            .setCustomBigContentView(
+                NotificationViews.expanded(
+                    service, title,
+                    "$downloading/s", "$uploading/s",
+                    downloaded.toString()
                 )
             )
             .build()
@@ -95,7 +104,9 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
                     }
                 }
                 profileLoaded.onReceive {
-                    builder.setContentTitle(StatusProvider.currentProfile ?: "Not selected")
+                    profileTitle = StatusProvider.currentProfile ?: "Not selected"
+                    builder.setContentTitle("Clash · $profileTitle")
+                    update()
                 }
                 if (shouldUpdate) {
                     ticker.onReceive {

@@ -10,6 +10,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
 import android.os.SystemClock
+import android.graphics.Color
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.app.ActivityCompat
@@ -65,9 +71,81 @@ class MainActivity : BaseActivity<MainDesign>() {
         const val AUTO_NODE = "自动优选·最低延迟（点此恢复自动）"
     }
 
+    /**
+     * 0.8s splash: cat icon fades/scales in, purple ring expands,
+     * then overlay fades out. Runs in parallel, never blocks loading.
+     */
+    private fun showSplashAnimation() {
+        try {
+            val decor = window.decorView as ViewGroup
+            val density = resources.displayMetrics.density
+            fun dp(v: Int) = (v * density).toInt()
+
+            val overlay = FrameLayout(this).apply {
+                setBackgroundColor(Color.parseColor("#101018"))
+                isClickable = false
+                isFocusable = false
+            }
+            val ring = android.view.View(this).apply {
+                setBackgroundResource(R.drawable.splash_ring)
+                alpha = 0f
+                scaleX = 0.6f
+                scaleY = 0.6f
+            }
+            overlay.addView(
+                ring,
+                FrameLayout.LayoutParams(dp(150), dp(150), Gravity.CENTER)
+            )
+            val icon = ImageView(this).apply {
+                setImageResource(R.mipmap.ic_launcher)
+                alpha = 0f
+                scaleX = 0.7f
+                scaleY = 0.7f
+            }
+            overlay.addView(
+                icon,
+                FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER)
+            )
+            val label = TextView(this).apply {
+                text = "Clash"
+                setTextColor(Color.WHITE)
+                textSize = 20f
+                alpha = 0f
+                gravity = Gravity.CENTER
+            }
+            overlay.addView(
+                label,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                ).apply { topMargin = dp(110) }
+            )
+            decor.addView(
+                overlay,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            icon.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380).start()
+            ring.animate().alpha(0.9f).scaleX(1.45f).scaleY(1.45f).setDuration(650).start()
+            label.animate().alpha(1f).setStartDelay(180).setDuration(300).start()
+            overlay.postDelayed({
+                overlay.animate().alpha(0f).setDuration(220).withEndAction {
+                    decor.removeView(overlay)
+                }.start()
+            }, 800)
+        } catch (e: Exception) {
+            // Splash must never break startup.
+        }
+    }
+
     private fun backgroundFile(): File = File(filesDir, "main_background")
 
     override suspend fun main() {
+        showSplashAnimation()
+
         val design = MainDesign(this)
 
         setContentDesign(design)

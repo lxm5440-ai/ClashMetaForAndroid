@@ -19,4 +19,10 @@
     <string name="profile_updating">配置更新中</string>
     <string name="profile_service_status">配置文件服务状态</string>
     <string name="profile_process_result">配置文件处理结果</string>
+    <string name="nf_next_profile">切下一个</string>
+    <string name="nf_pick_profile">选配置</string>
+    <string name="nf_refresh_profile">刷新</string>
+    <string name="nf_download">下载</string>
+    <string name="nf_upload">上传</string>
+    <string name="nf_total">总流量</string>
 </resources>

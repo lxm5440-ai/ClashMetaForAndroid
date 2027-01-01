@@ -16,6 +16,7 @@ import com.github.kr328.clash.common.util.setUUID
 import com.github.kr328.clash.service.data.Imported
 import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.model.Profile
+import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.service.util.importedDir
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -40,6 +41,40 @@ class ProfileReceiver : BroadcastReceiver() {
                 val redirect = intent.setComponent(ProfileWorker::class.componentName)
 
                 context.startForegroundServiceCompat(redirect)
+            }
+            Intents.ACTION_NOTIFICATION_NEXT_PROFILE -> {
+                Global.launch {
+                    try {
+                        val uuids = ImportedDao().queryAllUUIDs()
+                        if (uuids.size > 1) {
+                            val active = ServiceStore(context).activeProfile
+                            val idx = uuids.indexOf(active)
+                            val target = uuids[(idx + 1).mod(uuids.size)]
+                            ProfileProcessor.active(context, target)
+                            Log.i("Notification switch profile to $target")
+                        } else {
+                            Log.i("Notification switch ignored: only ${uuids.size} profile")
+                        }
+                    } catch (e: Exception) {
+                        Log.e("Notification switch profile failed", e)
+                    }
+                }
+            }
+            Intents.ACTION_NOTIFICATION_REFRESH_PROFILE -> {
+                Global.launch {
+                    try {
+                        val active = ServiceStore(context).activeProfile
+                        val imported = active?.let { ImportedDao().queryByUUID(it) }
+                        if (imported != null && imported.type != Profile.Type.File) {
+                            schedule(context, imported)
+                            Log.i("Notification refresh profile ${imported.name}")
+                        } else {
+                            Log.i("Notification refresh ignored: no subscription profile")
+                        }
+                    } catch (e: Exception) {
+                        Log.e("Notification refresh profile failed", e)
+                    }
+                }
             }
         }
     }
