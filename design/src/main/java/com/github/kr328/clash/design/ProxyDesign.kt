@@ -36,6 +36,7 @@ class ProxyDesign(
         data class Reload(val index: Int) : Request()
         data class Select(val index: Int, val name: String) : Request()
         data class UrlTest(val index: Int) : Request()
+        data class SpeedTest(val index: Int) : Request()
     }
 
     private val binding = DesignProxyBinding
@@ -106,6 +107,7 @@ class ProxyDesign(
             binding.elevationView.visibility = View.GONE
             binding.pagesView.visibility = View.GONE
             binding.urlTestFloatView.visibility = View.GONE
+            binding.speedTestView.visibility = View.GONE
         } else {
             binding.urlTestFloatView.supportImageTintList = ColorStateList.valueOf(
                 context.resolveThemedColor(com.google.android.material.R.attr.colorOnPrimary)
@@ -148,6 +150,22 @@ class ProxyDesign(
                 if (initialPosition > 0)
                     binding.pagesView.setCurrentItem(initialPosition, false)
             }
+        }
+    }
+
+    fun requestSpeedTesting() {
+        requests.trySend(Request.SpeedTest(binding.pagesView.currentItem))
+    }
+
+    suspend fun setSpeedButton(text: String) {
+        withContext(Dispatchers.Main) {
+            binding.speedTestView.text = text
+        }
+    }
+
+    suspend fun showToast(text: String) {
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         }
     }
 

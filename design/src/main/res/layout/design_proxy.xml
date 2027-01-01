@@ -51,7 +51,25 @@
                         android:layout_height="wrap_content"
                         android:layout_alignParentStart="true"
                         android:layout_centerVertical="true"
-                        android:layout_toStartOf="@id/url_test_layout" />
+                        android:layout_toStartOf="@id/speed_test_view" />
+
+                    <TextView
+                        android:id="@+id/speed_test_view"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_centerVertical="true"
+                        android:layout_marginStart="@dimen/item_tailing_margin"
+                        android:layout_toStartOf="@id/url_test_layout"
+                        android:background="?attr/orionTopIconBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:onClick="@{() -> self.requestSpeedTesting()}"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="测网速"
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="14sp" />
 
                     <FrameLayout
                         android:id="@+id/url_test_layout"
