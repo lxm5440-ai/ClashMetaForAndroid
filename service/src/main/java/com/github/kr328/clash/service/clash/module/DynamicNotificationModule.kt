@@ -40,7 +40,6 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
                 pendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT)
             )
         )
-        .also { NotificationViews.addActions(it, service) }
 
     private val notificationManager = NotificationManagerCompat.from(service)
     private var profileTitle: String = "Clash"

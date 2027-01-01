@@ -5,7 +5,6 @@ import android.app.Service
 import android.content.ComponentName
 import android.content.Intent
 import android.widget.RemoteViews
-import androidx.core.app.NotificationCompat
 import com.github.kr328.clash.common.compat.pendingIntentFlags
 import com.github.kr328.clash.common.constants.Components
 import com.github.kr328.clash.common.constants.Intents
@@ -44,25 +43,6 @@ object NotificationViews {
             intent,
             pendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT)
         )
-    }
-
-    fun addActions(builder: NotificationCompat.Builder, service: Service) {
-        builder
-            .addAction(
-                0,
-                service.getText(R.string.nf_next_profile),
-                broadcastIntent(service, Intents.ACTION_NOTIFICATION_NEXT_PROFILE, 9101)
-            )
-            .addAction(
-                0,
-                service.getText(R.string.nf_pick_profile),
-                pickIntent(service)
-            )
-            .addAction(
-                0,
-                service.getText(R.string.nf_refresh_profile),
-                broadcastIntent(service, Intents.ACTION_NOTIFICATION_REFRESH_PROFILE, 9103)
-            )
     }
 
     fun collapsed(
